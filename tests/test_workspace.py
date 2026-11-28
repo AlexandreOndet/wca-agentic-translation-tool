@@ -79,6 +79,19 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn('msgstr "Nuevo %s"',result['content'])
         self.assertEqual(len(Catalog(result['content']).entries),4)
 
+    def test_english_recorded_by_weblate_fills_in_when_the_local_sync_has_no_older_english(self):
+        recorded=fixture().replace('msgctxt "greeting"','#| msgid "Hi %s"\nmsgctxt "greeting"')
+        self.sync(downloads(recorded,fixture()))
+        item=next(i for i in self.workspace.work['entries'] if i['context']=='greeting')
+        self.assertEqual((item['reasons'],item['previous_source']),(['needs_review'],['Hi %s']))
+        self.sync(downloads(recorded,fixture()))
+        item=next(i for i in self.workspace.work['entries'] if i['context']=='greeting')
+        self.assertEqual(item['previous_source'],['Hi %s'])
+        changed=recorded.replace('Hello %s','Hello again %s')
+        self.sync(downloads(changed,fixture().replace('Hello %s','Hello again %s')))
+        item=next(i for i in self.workspace.work['entries'] if i['context']=='greeting')
+        self.assertEqual(item['previous_source'],['Hello %s'])
+
     def test_source_changed_uses_context_and_previous_translation(self):
         old=fixture().replace('#, fuzzy\n','')
         self.sync(downloads(old,old))
@@ -257,6 +270,12 @@ class WorkspaceTests(unittest.TestCase):
         self.client.download.return_value=downloads()
         self.client.download_reference.return_value={'target':reference_target,'glossary':None,'metadata':{'language':{'name':'French'}}}
         return self.workspace.sync(reference='fr')
+
+    def test_reference_flags_ignore_a_word_that_only_occurs_in_a_link(self):
+        self.reference_sync(fixture('Salut https://x.org/bonjour %s').replace('#, fuzzy\n',''))
+        item=self.workspace.work['entries'][0]
+        self.assertEqual(item['reference'],['Salut https://x.org/bonjour %s'])
+        self.assertEqual(item['reference_flags'],[])
 
     def test_reference_language_adds_text_flags_and_proposals(self):
         state=self.reference_sync(fixture('Bonjour %s').replace('#, fuzzy\n',''))

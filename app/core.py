@@ -48,6 +48,14 @@ def forms(entry):
     return [entry.msgstr]
 
 
+def keep_previous_source(entry, unit):
+    # Weblate's previous_source is the English an entry had before its source last changed. It arrives as one string, with the singular and the plural joined by two record-separator characters. No plural example exists in the WCA data yet, so that separator is unverified: a value with an empty part, or with a number of parts that does not fit the entry, is ignored.
+    previous = unit.get('previous_source')
+    parts = previous.split('\x1e\x1e') if isinstance(previous, str) else []
+    if all(parts) and len(parts) == (2 if entry.msgid_plural else 1):
+        entry.previous_msgid, entry.previous_msgid_plural = parts[0], parts[1] if entry.msgid_plural else None
+
+
 TRANSLATION = re.compile(r'^msgstr(?:\[(\d+)\])? "(?:[^"\\\r\n]|\\.)*"[ \t]*(?:\r?\n|$)(?:^"(?:[^"\\\r\n]|\\.)*"[ \t]*(?:\r?\n|$))*', re.M)
 
 
@@ -155,6 +163,14 @@ class Catalog:
 PLACEHOLDER = re.compile(r'%%|%\{[^{}]+\}|%\([^)]+\)[#0+\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[a-zA-Z]|%(?:\d+\$)?[#0+\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa]|\{\{[^{}]+\}\}|(?<!\{)\{[a-zA-Z_\d][^{}\n]*\}(?!\})')
 FORMAT_PLACEHOLDER = re.compile(PLACEHOLDER.pattern.replace('[#0+\\-]*', '[#0 +\\-]*'))
 TECHNICAL = re.compile(r'\]\(([^)]+)\)|https?://[^\s<>\)\]]+|</?[A-Za-z][^>]*>|\[[^\]\n]+\]:\s*\S+')
+# A link target, a URL, a tag and a placeholder such as %{venue} must be the same in the translation as in the English, so a glossary word inside them is not the translator's choice. prose() blanks those parts of the English and of the translation before the terminology checks. Without prose(), a link to /regulations/ raises a terminology warning that no translation can fix. The visible text of a link is still checked.
+# BARE_ADDRESS matches an address written without http, such as worldcubeassociation.org/competitions/WC2003. The "/" after the domain is required, because two words joined by a dot without a path are too often ordinary text. BARE_ADDRESS is not part of TECHNICAL, because prepare_export() also uses TECHNICAL to warn when links and tags differ between the English and the translation, and libretranslate.py uses TECHNICAL to hide them from the translation engine. Adding BARE_ADDRESS to TECHNICAL would change both.
+BARE_ADDRESS = r'(?<![\w@.])(?:[A-Za-z\d-]+\.)+[A-Za-z]{2,}/[^\s<>)\]]*'
+UNTRANSLATABLE = re.compile(TECHNICAL.pattern + '|' + PLACEHOLDER.pattern + '|' + BARE_ADDRESS)
+
+
+def prose(text):
+    return UNTRANSLATABLE.sub(' ', text)
 
 
 def tokens(pattern, value):
@@ -377,15 +393,16 @@ class Review:
                 if tokens(pattern, reference) == tokens(pattern, value) and tokens(pattern, source) != tokens(pattern, value):
                     warnings.append(self.issue('source_placeholders', entry_key, f'{prefix}: placeholders do not match the English source (this may be a pre-existing issue).', i, source, value, True))
                 seen_forbidden = set()
-                for term, check_preferred in term_matches(self.glossary, source):
+                readable = prose(value)
+                for term, check_preferred in term_matches(self.glossary, prose(source)):
                     target_language = self.original.po.metadata.get('Language', '')
                     for forbidden in variants(term['forbidden'], target_language):
                         if forbidden.casefold() in seen_forbidden:
                             continue
                         seen_forbidden.add(forbidden.casefold())
-                        if forbidden and re.search(r'(?<!\w)' + re.escape(forbidden) + r'(?!\w)', value, re.I):
+                        if forbidden and re.search(r'(?<!\w)' + re.escape(forbidden) + r'(?!\w)', readable, re.I):
                             warnings.append(self.issue('forbidden_term', entry_key, f'{prefix}: term forbidden by the glossary: {forbidden}.', i, source + forbidden, value, True))
-                    if check_preferred and term['preferred'] and not contains(value, variants(term['preferred'], target_language)):
+                    if check_preferred and term['preferred'] and not contains(readable, variants(term['preferred'], target_language)):
                         warnings.append(self.issue('preferred_term', entry_key, f"{prefix}: check terminology; expected: {', '.join(term['preferred'])}.", i, source + json.dumps(variants(term['preferred'], target_language)), value, True))
             replacements[entry_key] = values
         self.dismissed_issues = []
