@@ -595,5 +595,6 @@
   "Could not reach the LibreTranslate server, or it did not answer in time. Check its address in Connections.": "No se pudo conectar con el servidor LibreTranslate, o no respondió a tiempo. Revisá su dirección en Conexiones.",
   "The LibreTranslate server did not return valid JSON.": "El servidor LibreTranslate no devolvió un JSON válido.",
   "The LibreTranslate server returned an unexpected response.": "El servidor LibreTranslate devolvió una respuesta inesperada.",
-  "This LibreTranslate server has no English → {0} model.": "Este servidor LibreTranslate no tiene un modelo de inglés → {0}."
+  "This LibreTranslate server has no English → {0} model.": "Este servidor LibreTranslate no tiene un modelo de inglés → {0}.",
+  "Found by the last download check.": "Detectado en el último control de descarga."
 }

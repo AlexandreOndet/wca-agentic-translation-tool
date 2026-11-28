@@ -214,6 +214,9 @@ function renderEntry() {
   store(positionKey(),e.key);
   $('position').textContent = t("CHANGE {0} OF {1}", state.entries.indexOf(e)+1, state.entries.length);
   $('context').textContent = e.context || t("No context"); $('status').textContent = t(labels[e.decision.status]) + (e.conflict ? t(" · Conflict") : '');
+  if (reviewIssues && reviewIssues.key!==e.key) reviewIssues=null;
+  $('entry-issues').hidden = !reviewIssues?.issues.length;
+  $('entry-issues').replaceChildren(textNode('p',t("Found by the last download check."),'legend'), ...(reviewIssues?.issues || []).map(issueRow));
   $('source').replaceChildren();
   const previous = e.previous_source && JSON.stringify(e.previous_source) !== JSON.stringify(e.source) ? e.previous_source : null;
   if (previous) $('source').append(textNode('p',t("Changes since the previous English."),'legend'));
@@ -695,6 +698,9 @@ $('chatgpt-connect').onclick=()=>act(async()=>{
 });
 const exportDrafts=new Map(), exportExpanded=new Set();
 let exportReport, exportBusy=false;
+// reviewIssues holds the errors and warnings of the download-dialog card whose "Go to review" button was clicked, without the dismissed ones, so that the review screen can say why the entry was flagged. renderEntry() shows them in #entry-issues while that entry stays selected. openExport() clears reviewIssues, because opening the download dialog runs the checks again.
+// shortcut: reviewIssues is not checked again after an edit, so #entry-issues can show a warning that the edit already fixed. Rebuild reviewIssues from /api/validate-export after each saved decision if the outdated warning confuses reviewers.
+let reviewIssues=null;
 function updateDownload() {
   $('download').disabled=exportBusy || !!exportReport?.errors.length || exportDrafts.size>0;
   document.querySelectorAll('#validation button,#validation textarea').forEach(field=>{field.disabled=exportBusy;});
@@ -709,11 +715,17 @@ async function changeDismissal(item,dismissed,button) {
   try {
     await flush();
     await mutate('/api/dismiss-check',{issue_id:item.id,dismissed});
+    if(!exportDrafts.has(item.key))exportExpanded.delete(item.key);
     await refreshExport();
   } finally {
     exportBusy=false;updateDownload();
     if(button.isConnected)button.textContent=dismissed?t("Dismiss"):t("Restore");
   }
+}
+function issueRow(item) {
+  const row=textNode('div','',`validation-issue ${item.severity}`);row.dataset.issue=item.id;
+  row.append(textNode('p',`${item.severity==='dismissed'?t("Dismissed"):item.severity==='error'?'Error':t("Warning")}: ${localizeIssueMessage(item)}`));
+  return row;
 }
 function validation(result) {
   const counts=result.counts;
@@ -729,20 +741,23 @@ function validation(result) {
     const card=textNode('section','','validation-card');card.dataset.key=entryKey || '';
     if(entry)card.append(textNode('h3',entry.context || entry.source[0]));
     for(const item of issues) {
-      const row=textNode('div','',`validation-issue ${item.severity}`);row.dataset.issue=item.id;
-      row.append(textNode('p',`${item.severity==='dismissed'?t("Dismissed"):item.severity==='error'?'Error':t("Warning")}: ${localizeIssueMessage(item)}`));
+      const row=issueRow(item);
       if(item.dismissible){const dismiss=textNode('button',item.severity==='dismissed'?t("Restore"):t("Dismiss"));dismiss.className='dismiss-check';dismiss.onclick=()=>act(()=>changeDismissal(item,item.severity!=='dismissed',dismiss));row.append(dismiss);}
       card.append(row);
     }
     if(entry) {
+      const values=exportDrafts.get(entryKey) || entry.decision.draft || (entry.decision.status==='edited'?entry.decision.values:entry.proposed);
+      entry.source.forEach(source=>card.append(textNode('div',source,'text export-source')));
+      if(!exportExpanded.has(entryKey))values.forEach((value,index)=>{
+        if(values.length>1)card.append(textNode('div',t("Form {0}", entry.plural_forms?.[index] || index),'plural-label'));
+        const target=textNode('div',value,'text export-target');target.dir='auto';card.append(target);
+      });
       const actions=textNode('div','','actions');
       const correct=textNode('button',t("Correct here"));correct.className='correct-check';correct.hidden=exportExpanded.has(entryKey);correct.onclick=()=>{exportExpanded.add(entryKey);validation(exportReport);};
-      const review=textNode('button',t("Go to review"),'quiet');review.onclick=()=>act(async()=>{await closeExport();$('filter').value='all';$('search').value='';await select(entryKey);});
+      const review=textNode('button',t("Go to review"),'quiet');review.onclick=()=>act(async()=>{await closeExport();$('filter').value='all';$('search').value='';reviewIssues={key:entryKey,issues:issues.filter(item=>item.severity!=='dismissed')};await select(entryKey);});
       actions.append(correct,review);card.append(actions);
       if(exportExpanded.has(entryKey)) {
         const editor=textNode('div','','export-editor');
-        entry.source.forEach(source=>editor.append(textNode('div',source,'text export-source')));
-        const values=exportDrafts.get(entryKey) || entry.decision.draft || (entry.decision.status==='edited'?entry.decision.values:entry.proposed);
         const fields=[];
         values.forEach((value,index)=>{
           const label=textNode('label',values.length>1?t("Form {0}", entry.plural_forms?.[index] || index):t("Translation"));
@@ -777,7 +792,7 @@ async function closeExport() {
 function openExport() {
   return act(async()=>{
     await flush();$('confirm-pending').checked=false;$('confirm-warnings').checked=false;
-    await refreshExport();$('export-dialog').showModal();
+    await refreshExport();reviewIssues=null;$('export-dialog').showModal();
   });
 }
 $('export').onclick=openExport;

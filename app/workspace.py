@@ -11,7 +11,7 @@ import uuid
 import xml.etree.ElementTree as ET
 
 
-from core import Catalog, Review, ReviewError, atomic_write, digest, forms
+from core import Catalog, Review, ReviewError, atomic_write, digest, forms, prose
 from weblate import Client, load_token, translation_url
 from locales import LocalesReview
 from payload import PayloadReview
@@ -149,7 +149,7 @@ def attach_reference(candidates, reference_po, reference_terms, terms, target_ca
         values = forms(found) if found is not None and 'fuzzy' not in found.flags else []
         if len(values) == len(item['original']) and all(v.strip() for v in values):
             item['reference'] = values
-            item['reference_flags'] = reference_flags(item['source'][0], '\n'.join(values), reference_terms, terms)
+            item['reference_flags'] = reference_flags(prose(item['source'][0]), prose('\n'.join(values)), reference_terms, terms)
 
 
 class Workspace:
