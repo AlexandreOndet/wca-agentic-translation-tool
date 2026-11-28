@@ -362,6 +362,19 @@
     },
     {
       "source": [
+        "cubing"
+      ],
+      "preferred": [
+        "cube",
+        "monde du cube"
+      ],
+      "forbidden": [
+        "cubing"
+      ],
+      "note": "« cubing » ne se dit pas en français : « cubing competition » → « compétition de cube », « cubing community » → « communauté du cube », « cubing-related » → « lié au monde du cube ». « speedcubing » reste « speedcubing ». Les noms propres ne changent pas : « Cubing Pakistan », « UK Cubing League »."
+    },
+    {
+      "source": [
         "cumulative time limit"
       ],
       "preferred": [
