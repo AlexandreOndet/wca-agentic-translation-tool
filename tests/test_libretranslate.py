@@ -29,8 +29,21 @@ GREETING = 'Hello, %{name}! Read <a href="https://x.org/r">the rules</a>.'
 LANGUAGES = [{'code': 'en', 'name': 'English', 'targets': ['en', 'es', 'es-419', 'ja', 'pt-BR']}, {'code': 'es', 'name': 'Spanish', 'targets': ['en', 'es']}]
 
 
+def setUpModule():
+    # Connections reads os.environ before .env, so LIBRETRANSLATE_URL exported in the developer's shell would replace the address that a test saves, and that server would receive the test's source text. test_browser.py imports setUpModule so that the browser tests are protected as well.
+    environment = patch.dict(os.environ)
+    environment.start()
+    unittest.addModuleCleanup(environment.stop)
+    for name in ('LIBRETRANSLATE_URL', 'LIBRETRANSLATE_API_KEY'):
+        os.environ.pop(name, None)
+
+
 def spanish(text):
     return text.replace('Hello', 'Hola').replace('Save', 'Guardar').strip()
+
+
+def one_entry(source, language='es_419'):
+    return {'language': language, 'requested_entries': [{'key': 'k', 'source': [source], 'target_count': 1}], 'checks': {'k': {'references': [source], 'flags': []}}}
 
 
 def placeholder_download():
@@ -147,7 +160,7 @@ class LibreTranslateTests(unittest.TestCase):
     def test_markdown_links_are_fully_protected_and_their_text_is_translated(self):
         self.fake.translate = lambda q: q.replace('See', 'Ver').replace('Regulation', 'Regulación')
         source = 'See [Regulation A2](regulations:regulation:A2) for the %{count}th time.'
-        context = {'language': 'es_419', 'requested_entries': [{'key': 'k', 'source': [source], 'target_count': 1}]}
+        context = one_entry(source)
         result = self.translator.propose('default', context)
         self.assertEqual(self.fake.translations()[0][2]['q'], ['See XPH1X Regulation A2 XPH2X for the XPH3X th time.'])
         self.assertEqual(result['entries'], [{'key': 'k', 'target': ['Ver [Regulación A2](regulations:regulation:A2) for the %{count}th time.'], 'note': ''}])
@@ -161,11 +174,11 @@ class LibreTranslateTests(unittest.TestCase):
             return q.replace('XPH1X', '@').replace('XPH2X', 'XPH1X').replace('@', 'XPH2X')
         self.fake.translate = swapped
         for source in ('Read the [rules](https://x.org/r) first', 'Click <a href="x">here</a> now'):
-            context = {'language': 'es_419', 'requested_entries': [{'key': 'k', 'source': [source], 'target_count': 1}]}
+            context = one_entry(source)
             entry = self.translator.propose('default', context)['entries'][0]
             self.assertEqual(entry['target'], [source])
             self.assertIn('English kept', entry['note'])
-        context = {'language': 'es_419', 'requested_entries': [{'key': 'k', 'source': ['%{count} of %{total}'], 'target_count': 1}]}
+        context = one_entry('%{count} of %{total}')
         self.assertEqual(self.translator.propose('default', context)['entries'], [{'key': 'k', 'target': ['%{total} of %{count}'], 'note': ''}])
 
     def test_a_dropped_sentinel_keeps_english_for_that_entry_only(self):
@@ -186,7 +199,7 @@ class LibreTranslateTests(unittest.TestCase):
                 w = self.session(component, download)
                 entries, result = self.propose(w)
                 plural = next(e for item, e in zip(entries, result['entries']) if len(item['original']) == 3)
-                self.assertEqual(len(plural['target']), 3)
+                self.assertEqual([form.split()[0] for form in plural['target']], ['One', 'Many', 'Many'])
                 self.assertEqual(len(validate_batch(w, entries, result)), len(entries))
         sent = [q for _, _, body in self.fake.translations() for q in body['q']]
         self.assertIn('One XPH1X cube', sent)
@@ -223,6 +236,23 @@ class LibreTranslateTests(unittest.TestCase):
         state = generate_proposals(w, {'libretranslate': self.translator}, 'libretranslate', 'default')
         self.assertTrue(state['workspace']['ready'])
         self.assertEqual(sorted(forms(entry)[0] for entry in w.review.proposed.by_key.values()), ['At least 50% of attempts for %s.', 'Hola %s'])
+
+    def test_prose_percent_is_translated_unless_the_entry_has_a_format_flag(self):
+        english, target = polib.POFile(), polib.POFile()
+        english.metadata = {'Language': 'en', 'Content-Type': 'text/plain; charset=UTF-8', 'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
+        target.metadata = dict(english.metadata, Language='es_419')
+        for context, text, flags in (('plain', '25% of the competitors', []), ('flagged', 'At least 50% of attempts for %s.', ['c-format'])):
+            english.append(polib.POEntry(msgctxt=context, msgid=text, msgstr=text, flags=flags))
+            target.append(polib.POEntry(msgctxt=context, msgid=text, msgstr='', flags=flags))
+        self.fake.translate = lambda q: q.replace('of the competitors', 'de los competidores').replace('of attempts', 'de los intentos')
+        w = self.session('regulations', {'english': str(english), 'target': str(target), 'metadata': {}, 'warnings': []})
+        entries, result = self.propose(w)
+        validate_batch(w, entries, result)
+        by_context = {item['context']: e for item, e in zip(entries, result['entries'])}
+        self.assertEqual(by_context['plain']['target'], ['25% de los competidores'])
+        self.assertEqual(by_context['plain']['note'], '')
+        self.assertEqual(by_context['flagged']['target'], ['At least 50% of attempts for %s.'])
+        self.assertEqual(by_context['flagged']['note'], 'Machine translation changed placeholders or markup; English kept. Raw output: At least 50% de los intentos for XPH1X.')
 
     def test_a_proxy_in_the_environment_is_not_used_for_a_local_server(self):
         with patch.dict(os.environ, {'http_proxy': 'http://127.0.0.1:9', 'no_proxy': ''}):
@@ -365,8 +395,9 @@ ENGINE = textwrap.dedent('''\
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             self.send({'translatedText': [q.replace('Hello', 'Hola') for q in body['q']]})
 
-    if code == 'slow':
-        time.sleep(60)
+    # While a `hold` file exists next to this fake command, the fake command does not answer, the way LibreTranslate does not answer during a long model download.
+    while os.path.exists(os.path.join(here, 'hold')):
+        time.sleep(0.05)
     HTTPServer(('127.0.0.1', int(arg('--port'))), Handler).serve_forever()
 ''').replace('PYTHON', sys.executable, 1)
 
@@ -443,7 +474,7 @@ class ManagedEngineTests(unittest.TestCase):
         self.assertIn('en,ja', second['argv'])
         self.assertFalse(alive(first['pid']))
         self.assertEqual(self.installed(), ['es', 'fr', 'ja'])
-        context = {'language': 'ja', 'requested_entries': [{'key': 'k', 'source': ['Hello'], 'target_count': 1}]}
+        context = one_entry('Hello', 'ja')
         self.assertEqual(translator.propose('default', context)['entries'], [{'key': 'k', 'target': ['Hola'], 'note': ''}])
         self.assertEqual(translator.prepare('es_419'), ('es', True))
         self.assertEqual(len(self.calls()), 2)
@@ -476,16 +507,35 @@ class ManagedEngineTests(unittest.TestCase):
     def test_a_request_after_close_raises_cleanly(self):
         translator = self.translator()
         translator.engine.close()
-        with self.assertRaisesRegex(ReviewError, 'stopped unexpectedly'):
+        with self.assertRaisesRegex(ReviewError, 'shutting down'):
             translator.prepare('es_419')
         self.assertEqual(self.calls(), [])
 
+    def test_a_slow_start_keeps_running_and_the_next_request_waits_for_it(self):
+        translator = self.translator()
+        hold = self.root / 'hold'
+        hold.touch()
+        with patch('libretranslate.STARTUP_DEADLINE', 1), self.assertRaisesRegex(ReviewError, 'still starting'):
+            translator.prepare('es_419')
+        [call] = self.calls()
+        self.assertTrue(alive(call['pid']))
+        self.assertNotIn('--update-models', call['argv'])
+        threading.Timer(1, hold.unlink).start()
+        self.assertEqual(translator.prepare('es_419'), ('es', True))
+        self.assertEqual(self.calls(), [call])
+
+    def test_an_engine_that_exits_while_starting_raises_with_its_output(self):
+        self.command.write_text('#!/bin/sh\necho "Illegal instruction"\nexit 1\n')
+        with self.assertRaisesRegex(ReviewError, '^The local Argos engine stopped unexpectedly. Illegal instruction$'):
+            self.translator().prepare('es_419')
+
     def test_closing_during_a_slow_start_returns_at_once_and_starts_nothing_else(self):
         translator, outcome = self.translator(), []
+        (self.root / 'hold').touch()
 
         def prepare():
             try:
-                translator.prepare('slow')
+                translator.prepare('es_419')
             except ReviewError as exc:
                 outcome.append(exc)
         thread = threading.Thread(target=prepare, daemon=True)
@@ -544,7 +594,7 @@ class ManagedEngineTests(unittest.TestCase):
         calls = len(self.calls())
         self.assertEqual(translator.prepare('es_419'), ('es', True))
         self.assertEqual(len(self.calls()), calls)
-        context = {'language': 'es_419', 'requested_entries': [{'key': 'k', 'source': ['Hello'], 'target_count': 1}]}
+        context = one_entry('Hello')
         self.assertEqual(translator.propose('default', context)['entries'][0]['note'], 'Translated with the generic es model; no dedicated es_419 model exists.')
 
 

@@ -169,6 +169,10 @@ def tokens(pattern, value):
     return Counter(m.group(0) for m in pattern.finditer(value))
 
 
+def placeholder_pattern(flags):
+    return FORMAT_PLACEHOLDER if any(flag in flags for flag in ('c-format', 'python-format', 'objc-format')) else PLACEHOLDER
+
+
 class Review:
     def __init__(self, original, proposed, data_dir, review_keys=None, glossary=None, source_checks=False, form_sources=None):
         self.glossary = glossary or []
@@ -377,7 +381,7 @@ class Review:
                     errors.append(self.issue('characters', entry_key, f'{prefix}: invalid control characters.', i))
                 source = self.form_sources[entry_key][i] if entry_key in self.form_sources else (self.original.by_key[entry_key].msgid if i == 0 else self.original.by_key[entry_key].msgid_plural)
                 reference = source if self.source_checks or not old else old
-                pattern = FORMAT_PLACEHOLDER if any(flag in self.original.by_key[entry_key].flags for flag in ('c-format', 'python-format', 'objc-format')) else PLACEHOLDER
+                pattern = placeholder_pattern(self.original.by_key[entry_key].flags)
                 if tokens(pattern, reference) != tokens(pattern, value):
                     errors.append(self.issue('placeholders', entry_key, f'{prefix}: placeholders differ from the translation reference.', i, reference, value, True))
                 if tokens(TECHNICAL, value) not in (tokens(TECHNICAL, source), tokens(TECHNICAL, old) if old.strip() else None):

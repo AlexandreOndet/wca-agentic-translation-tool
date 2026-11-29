@@ -123,6 +123,7 @@ class BatchOptimizationTests(unittest.TestCase):
         restored, wire = self.wire_propose({'entries': entries}, context)
         self.assertEqual([e['key'] for e in restored['entries']], [e['key'] for e in reversed(self.w.work['entries'][:2])])
         self.assertEqual([e['key'] for e in wire['requested_entries']], ['1', '2'])
+        self.assertEqual(sorted(wire), ['component', 'consistency_examples', 'glossary', 'language', 'language_name', 'requested_entries'])
         for bad in [entries[:1], [entries[0], entries[0]], [dict(entries[0], key='999'), entries[1]]]:
             with self.assertRaises(InvalidTemporaryIDs): self.wire_propose({'entries': bad}, context)
 

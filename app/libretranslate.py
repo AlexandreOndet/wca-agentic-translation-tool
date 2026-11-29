@@ -14,9 +14,10 @@ import urllib.error
 from urllib.parse import urlsplit
 import urllib.request
 
-from core import ReviewError, PLACEHOLDER, FORMAT_PLACEHOLDER, TECHNICAL, tokens
+from core import ReviewError, PLACEHOLDER, TECHNICAL, placeholder_pattern
 from network import AI_IDLE_TIMEOUT, MAX_PROVIDER_JSON_BYTES
 from openai_auth import NoRedirect
+from translation import form_problem
 
 # mask() swaps each run of placeholders, tags and links for a sentinel such as XPH1X, a made-up word that LibreTranslate usually copies unchanged, and unmask() puts the originals back.
 # Of a Markdown link, TECHNICAL (from core) matches only the `](target)` half. LINK_OPEN adds the opening `[`, because LibreTranslate otherwise drops or moves that bracket and the link breaks.
@@ -27,6 +28,7 @@ SENTINEL = re.compile(r'( ?)XPH(\d+)X( ?)', re.I)
 REGIONAL = {'pt-br': ('pt-BR', 'pb'), 'zh-hans': ('zh-Hans', 'zh'), 'zh-cn': ('zh-Hans', 'zh'), 'zh-hant': ('zh-Hant', 'zt'), 'zh-tw': ('zh-Hant', 'zt')}
 INSTALL_HINT = 'Set a LibreTranslate server address in Connections, or install LibreTranslate to use Argos: pipx install libretranslate'
 STARTING = 'Starting the local Argos engine. The first use of a language downloads its model.'
+SHUTTING_DOWN = 'The app is shutting down, so the local Argos engine is not available.'
 # Seconds to wait for the local LibreTranslate engine to start. The wait is this long because a start can include a model download of several hundred megabytes.
 STARTUP_DEADLINE = 900
 
@@ -91,13 +93,6 @@ def unmask(text, runs):
     return SENTINEL.sub(restore, text)
 
 
-def form_sources(item):
-    source = item['source']
-    if item.get('plural_forms'):
-        return [source[0] if name == 'one' else source[-1] for name in item['plural_forms']]
-    return [source[min(i, len(source) - 1)] for i in range(item['target_count'])]
-
-
 def resolve(language, targets):
     by_lower = {code.lower(): code for code in targets}
     hyphenated = language.replace('_', '-').lower()
@@ -111,16 +106,12 @@ def resolve(language, targets):
     raise ReviewError(f'This LibreTranslate server has no English → {language} model.')
 
 
-def accept(source, raw, runs):
+def accept(source, raw, runs, pattern):
     out = unmask(raw, runs)
-    if out is None or not out.strip() or len(out) > 100000 or any(ord(c) < 32 and c not in '\n\r\t' for c in out):
+    if out is None:
         return None
     out = source[:len(source) - len(source.lstrip())] + out.strip() + source[len(source.rstrip()):]
-    # validate_batch (translation.py) checks format-flagged entries with FORMAT_PLACEHOLDER, which also counts prose such as "25% of", and rejects the whole batch on one mismatch. The batch context that propose() receives does not carry an entry's flags, so PLACEHOLDER and FORMAT_PLACEHOLDER are both applied to every entry.
-    # shortcut: an unflagged entry with prose such as "25% of" keeps the English text although its translation would be valid. Pass the flags in the batch context if too many strings are affected.
-    if any(tokens(pattern, source) != tokens(pattern, out) for pattern in (PLACEHOLDER, FORMAT_PLACEHOLDER)):
-        return None
-    return out
+    return None if form_problem(source, out, pattern) else out
 
 
 def engine_code(language):
@@ -141,6 +132,7 @@ class ManagedEngine:
     def __init__(self, command='libretranslate'):
         self.command = command
         self.process = None
+        self.started = None
         self.port = None
         self.reader = None
         self.tail = deque(maxlen=20)
@@ -159,13 +151,6 @@ class ManagedEngine:
     def alive(self):
         return self.process is not None and self.process.poll() is None
 
-    def serving(self, code, generic=False):
-        # With generic=True, the model of a base language (pt) counts as serving a regional code (pt-BR). ensure() passes generic=True after the restart with --update-models, so that pt-BR still works with the pt model when the regional model could not be downloaded.
-        try:
-            return self.alive() and (not resolve(code, english_targets(self.url, 5))[1] or generic)
-        except ReviewError:
-            return False
-
     def ensure(self, language, report=None):
         with self.lock:
             if self.alive() and language in self.confirmed:
@@ -174,28 +159,51 @@ class ManagedEngine:
             # The first start does not pass --update-models, so that start works offline and takes about a second. LibreTranslate is restarted with --update-models, which downloads from the model index, only when the requested model is not installed.
             if not self.alive():
                 self.start(code, False, report)
-            if not self.serving(code):
+            fallback = self.fallback(code)
+            # self.started holds the language code and the --update-models choice of the running engine. After a start with --update-models, the model of a base language (pt) may serve a regional code (pt-BR) whose own model could not be downloaded, so the engine is not restarted a second time.
+            if fallback is not False and self.started != (code, True):
                 self.start(code, True, report)
-                if not self.serving(code, generic=True):
-                    died = not self.alive()
-                    self.stop()
-                    if self.reader:
-                        self.reader.join(2)
-                    lines = [' '.join(line.split()) for line in self.tail]
-                    if died:
-                        raise ReviewError('The local Argos engine stopped unexpectedly. ' + (' '.join(lines) or 'no engine output')[-300:])
-                    # When a download fails, LibreTranslate prints a "Cannot update models" line and keeps running. That line is quoted when it was captured. A pipx install starts LibreTranslate in a way that loses that line, so the general message below covers that case.
-                    reason = next((line for line in reversed(lines) if 'Cannot update models' in line), None)
-                    if reason:
-                        raise ReviewError(f'The local Argos engine has no English → {language} model and could not download one. {reason[-300:]}')
-                    raise ReviewError(f'The local Argos engine could not get an English → {language} model. Argos may not offer this language, or the download failed.')
+                fallback = self.fallback(code)
+            if fallback is None:
+                self.stop()
+                # When a download fails, LibreTranslate prints a "Cannot update models" line and keeps running. That line is quoted when it was captured. A pipx install starts LibreTranslate in a way that loses that line, so the general message below covers that case.
+                reason = next((line for line in reversed(self.output()) if 'Cannot update models' in line), None)
+                if reason:
+                    raise ReviewError(f'The local Argos engine has no English → {language} model and could not download one. {reason[-300:]}')
+                raise ReviewError(f'The local Argos engine could not get an English → {language} model. Argos may not offer this language, or the download failed.')
             self.confirmed.add(language)
             return self.url
+
+    def fallback(self, code):
+        """Waits until the local engine answers, then tells which model serves code: False for the model of code itself, True for the model of its base language, None when the engine has neither. Raises ReviewError when the app is shutting down, when the engine exits, or when STARTUP_DEADLINE passes first."""
+        deadline = time.monotonic() + STARTUP_DEADLINE
+        while time.monotonic() < deadline:
+            if self.closed:
+                raise ReviewError(SHUTTING_DOWN)
+            if not self.alive():
+                raise ReviewError('The local Argos engine stopped unexpectedly. ' + (' '.join(self.output()) or 'no engine output')[-300:])
+            try:
+                targets = english_targets(self.url, 2)
+            except ReviewError:
+                time.sleep(0.5)
+                continue
+            try:
+                return resolve(code, targets)[1]
+            except ReviewError:
+                return None
+        # The engine is left running, so that the next ensure() waits for this same process. Restarting the engine would lose the model download in progress.
+        raise ReviewError('The local Argos engine is still starting. It may be downloading a language model. Try again in a few minutes.')
+
+    def output(self):
+        # output() is called after the engine has exited. The reader thread ends when the engine closes its output, so joining that thread first collects the engine's last lines.
+        if self.reader:
+            self.reader.join(2)
+        return [' '.join(line.split()) for line in self.tail]
 
     def start(self, code, update, report=None):
         self.stop()
         if self.closed:
-            return
+            raise ReviewError(SHUTTING_DOWN)
         binary = shutil.which(self.command)
         if not binary:
             raise ReviewError(INSTALL_HINT)
@@ -210,7 +218,7 @@ class ManagedEngine:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', env=dict(os.environ, PYTHONUNBUFFERED='1'))
         except OSError:
             raise ReviewError('Could not start the local LibreTranslate engine. ' + INSTALL_HINT) from None
-        self.process, tail = process, deque(maxlen=20)
+        self.process, self.started, tail = process, (code, update), deque(maxlen=20)
         self.tail = tail
         def drain():
             with process.stdout:
@@ -221,13 +229,6 @@ class ManagedEngine:
         if not self.registered:
             self.registered = True
             atexit.register(self.close)
-        deadline = time.monotonic() + STARTUP_DEADLINE
-        while process.poll() is None and time.monotonic() < deadline:
-            try:
-                request_json(self.url + '/languages', timeout=2)
-                return
-            except ReviewError:
-                time.sleep(0.5)
 
     # stop() must not take self.lock. At exit, ensure() may still hold the lock in a request thread while it waits for LibreTranslate to start, and stop() would then block the exit for up to STARTUP_DEADLINE.
     def stop(self):
@@ -292,9 +293,9 @@ class LibreTranslateTranslator:
         url, api_key = self.location(language)
         plans = []
         for item in context['requested_entries']:
-            sources = form_sources(item)
-            plans.append((item['key'], sources, [mask(source) for source in sources]))
-        queries = list(dict.fromkeys(masked for _, _, forms in plans for masked, _ in forms))
+            check = context['checks'][item['key']]
+            plans.append((item['key'], check['references'], placeholder_pattern(check['flags']), [mask(source) for source in check['references']]))
+        queries = list(dict.fromkeys(masked for *_, forms in plans for masked, _ in forms))
         body = dict({'q': queries, 'source': 'en', 'target': code, 'format': 'text'}, **({'api_key': api_key} if api_key else {}))
         # shortcut: the whole batch goes in one request, which is the simplest code and is enough for a local engine. A hosted LibreTranslate server that limits characters or strings per request will reject such a request. Split the batch if such servers must be supported.
         response = request_json(url + '/translate', body) if queries else {'translatedText': []}
@@ -303,8 +304,8 @@ class LibreTranslateTranslator:
             raise ReviewError('The LibreTranslate server returned an unexpected response.')
         output = dict(zip(queries, translated))
         entries = []
-        for key, sources, forms in plans:
-            results = [accept(source, output[masked], runs) for source, (masked, runs) in zip(sources, forms)]
+        for key, sources, pattern, forms in plans:
+            results = [accept(source, output[masked], runs, pattern) for source, (masked, runs) in zip(sources, forms)]
             if None in results:
                 raw = ' | '.join(output[masked] for result, (masked, _) in zip(results, forms) if result is None)
                 entries.append({'key': key, 'target': sources, 'note': 'Machine translation changed placeholders or markup; English kept. Raw output: ' + raw})
