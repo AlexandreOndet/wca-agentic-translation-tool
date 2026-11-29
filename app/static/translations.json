@@ -590,6 +590,8 @@
   "The local Argos engine has no English → {0} model and could not download one. {1}": "El motor local de Argos no tiene un modelo de inglés → {0} y no pudo descargarlo. {1}",
   "The local Argos engine could not get an English → {0} model. Argos may not offer this language, or the download failed.": "El motor local de Argos no pudo obtener un modelo de inglés → {0}. Puede que Argos no ofrezca este idioma, o que la descarga haya fallado.",
   "The local Argos engine stopped unexpectedly. {0}": "El motor local de Argos se detuvo inesperadamente. {0}",
+  "The local Argos engine is still starting. It may be downloading a language model. Try again in a few minutes.": "El motor local de Argos todavía se está iniciando. Puede que esté descargando un modelo de idioma. Volvé a intentarlo en unos minutos.",
+  "The app is shutting down, so the local Argos engine is not available.": "La aplicación se está cerrando, así que el motor local de Argos no está disponible.",
   "The LibreTranslate response was too large.": "La respuesta de LibreTranslate era demasiado grande.",
   "LibreTranslate HTTP {0}: {1}. No translations were approved.": "LibreTranslate HTTP {0}: {1}. No se aprobó ninguna traducción.",
   "Could not reach the LibreTranslate server, or it did not answer in time. Check its address in Connections.": "No se pudo conectar con el servidor LibreTranslate, o no respondió a tiempo. Revisá su dirección en Conexiones.",
