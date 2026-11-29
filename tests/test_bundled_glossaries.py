@@ -6,9 +6,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 from glossary_store import DEFAULTS, encode, parse_document
 
-# fr-CA Locales terms that differ from fr (keyed by first English source).
+# fr-CA entries that differ from fr or exist only in fr-CA, keyed by first English source.
 FR_CA_ONLY = {'Breakfast', 'chat', 'cookie', 'credit card', 'cutoff', 'Cutoff Round', 'Dinner', 'email', 'hoodie',
-              'Lunch', 'puzzle', "Rubik's Cube", 'runner', 'schedule', 'scorecard', 'sponsor', 'sponsorship',
+              'Lunch', 'puzzle', "Rubik's Cube", 'schedule', 'scorecard', 'sponsor', 'sponsorship',
               'upload', 'World Championship', 'world record'}
 
 

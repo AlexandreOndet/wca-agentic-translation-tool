@@ -490,6 +490,18 @@
     },
     {
       "source": [
+        "digest",
+        "digests"
+      ],
+      "preferred": [
+        "résumé",
+        "résumés"
+      ],
+      "forbidden": [],
+      "note": "Rapport périodique des comités (WRC, WQAC, Integrity Committee). Locales: incidents_log->sent_in_digest."
+    },
+    {
+      "source": [
         "Dinner"
       ],
       "preferred": [
@@ -1277,6 +1289,20 @@
     },
     {
       "source": [
+        "runner",
+        "runners"
+      ],
+      "preferred": [
+        "coureur",
+        "coureurs",
+        "coureuse",
+        "coureuses"
+      ],
+      "forbidden": [],
+      "note": "Bénévole qui transporte les casse-têtes entre les compétiteurs et les juges."
+    },
+    {
+      "source": [
         "schedule",
         "schedules"
       ],
@@ -1332,6 +1358,10 @@
         "mélange",
         "mélanges",
         "mélanger",
+        "mélangeons",
+        "mélangez",
+        "mélangent",
+        "mélangeant",
         "mélangé",
         "mélangée",
         "mélangés",
@@ -1351,6 +1381,18 @@
       ],
       "forbidden": [],
       "note": "Regulations: 4a."
+    },
+    {
+      "source": [
+        "scramble set",
+        "scramble sets"
+      ],
+      "preferred": [
+        "série de mélanges",
+        "séries de mélanges"
+      ],
+      "forbidden": [],
+      "note": "Choisi par les traducteurs."
     },
     {
       "source": [
@@ -1433,6 +1475,16 @@
     },
     {
       "source": [
+        "Set %{number}"
+      ],
+      "preferred": [
+        "Série %{number}"
+      ],
+      "forbidden": [],
+      "note": "Locales: competitions->h2h->set_number. Série de mélanges."
+    },
+    {
+      "source": [
         "Single"
       ],
       "preferred": [
@@ -1473,7 +1525,7 @@
         "résolues"
       ],
       "forbidden": [],
-      "note": "Locales traduit parfois « Solves » par « Essais ». Les formes conjuguées de « résoudre » sont acceptées."
+      "note": "Locales traduit parfois « Solves » par « Essais »."
     },
     {
       "source": [
@@ -1646,7 +1698,8 @@
       ],
       "preferred": [
         "casse-tête rotatif",
-        "casse-têtes rotatifs"
+        "casse-têtes rotatifs",
+        "casse-tête rotatifs"
       ],
       "forbidden": [],
       "note": "Choix de relecture."
@@ -1916,6 +1969,7 @@
         "Règlement de la WCA",
         "Règlement WCA",
         "Règlement",
+        "règlements",
         "ensemble de règles",
         "règle",
         "règles"
@@ -2054,54 +2108,6 @@
         "records du monde"
       ],
       "note": "Locales fr-CA: « Records Mondiaux »."
-    },
-    {
-      "source": [
-        "scramble set",
-        "scramble sets"
-      ],
-      "preferred": [
-        "série de mélanges",
-        "séries de mélanges"
-      ],
-      "forbidden": [],
-      "note": "Choisi par les traducteurs."
-    },
-    {
-      "source": [
-        "Set %{number}"
-      ],
-      "preferred": [
-        "Série %{number}"
-      ],
-      "forbidden": [],
-      "note": "Locales: competitions->h2h->set_number. Série de mélanges."
-    },
-    {
-      "source": [
-        "digest",
-        "digests"
-      ],
-      "preferred": [
-        "résumé",
-        "résumés"
-      ],
-      "forbidden": [],
-      "note": "Rapport périodique des comités (WRC, WQAC, Integrity Committee). Locales: incidents_log->sent_in_digest."
-    },
-    {
-      "source": [
-        "runner",
-        "runners"
-      ],
-      "preferred": [
-        "coureur",
-        "coureurs",
-        "coureuse",
-        "coureuses"
-      ],
-      "forbidden": [],
-      "note": "Bénévole qui transporte les casse-têtes et feuilles de temps entre les compétiteurs et les juges."
     }
   ]
 }
