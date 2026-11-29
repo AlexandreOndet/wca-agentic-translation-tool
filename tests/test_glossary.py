@@ -99,6 +99,7 @@ class GlossaryTests(unittest.TestCase):
                 self.assertEqual(self.terminology_report(source, target, glossary), [])
         warnings = self.terminology_report('The venue is at https://x.org/venue', 'El local está en https://x.org/venue', glossary)
         self.assertEqual([w['code'] for w in warnings], ['forbidden_term', 'preferred_term'])
+        self.assertEqual([(w['source_terms'], w.get('target_terms')) for w in warnings], [(['venue'], ['local']), (['venue'], None)])
         # The preferred word "sede" occurs only inside the URL https://x.org/sede, which does not count as using the word, so a preferred_term warning is expected.
         warnings = self.terminology_report('The venue is open', 'Está abierto: https://x.org/sede', glossary)
         self.assertEqual([w['code'] for w in warnings], ['preferred_term'])

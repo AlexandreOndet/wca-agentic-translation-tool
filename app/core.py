@@ -317,10 +317,11 @@ class Review:
             items.append({'key': entry_key, 'context': entry.msgctxt or '', 'source': [entry.msgid] + ([entry.msgid_plural] if entry.msgid_plural else []), 'original': forms(entry), 'proposed': forms(self.proposed.by_key[entry_key]), 'current': forms(self.recent.by_key[entry_key]) if self.recent else None, 'decision': decision, 'conflict': self.conflict(entry_key, decision), 'comment': entry.comment, 'translator_comment': entry.tcomment, 'references': entry.occurrences, 'flags': entry.flags})
         return {'revision': self.document['revision'], 'counts': counts, 'entries': items, 'recent': self.recent is not None, 'total_entries': len(self.original.entries)}
 
-    def issue(self, code, entry_key, message, form=None, reference='', value='', dismissible=False):
+    def issue(self, code, entry_key, message, form=None, reference='', value='', dismissible=False, **words):
+        # words holds source_terms and target_terms: the glossary words that a terminology warning is about, which the download dialog highlights in the English and in the translation. They stay out of the fingerprint, because a changed fingerprint would bring back every warning that a reviewer already dismissed.
         fingerprint = digest(json.dumps([entry_key, code, form, reference, value], ensure_ascii=False))
         return {'id': fingerprint, 'key': entry_key, 'code': code, 'form': form,
-                'message': message, 'dismissible': dismissible}
+                'message': message, 'dismissible': dismissible, **words}
 
     def dismiss_check(self, issue_id, revision, dismissed=True):
         self.check_revision(revision)
@@ -396,14 +397,15 @@ class Review:
                 readable = prose(value)
                 for term, check_preferred in term_matches(self.glossary, prose(source)):
                     target_language = self.original.po.metadata.get('Language', '')
+                    source_terms = variants(term['source'], 'en')
                     for forbidden in variants(term['forbidden'], target_language):
                         if forbidden.casefold() in seen_forbidden:
                             continue
                         seen_forbidden.add(forbidden.casefold())
                         if forbidden and re.search(r'(?<!\w)' + re.escape(forbidden) + r'(?!\w)', readable, re.I):
-                            warnings.append(self.issue('forbidden_term', entry_key, f'{prefix}: term forbidden by the glossary: {forbidden}.', i, source + forbidden, value, True))
+                            warnings.append(self.issue('forbidden_term', entry_key, f'{prefix}: term forbidden by the glossary: {forbidden}.', i, source + forbidden, value, True, source_terms=source_terms, target_terms=[forbidden]))
                     if check_preferred and term['preferred'] and not contains(readable, variants(term['preferred'], target_language)):
-                        warnings.append(self.issue('preferred_term', entry_key, f"{prefix}: check terminology; expected: {', '.join(term['preferred'])}.", i, source + json.dumps(variants(term['preferred'], target_language)), value, True))
+                        warnings.append(self.issue('preferred_term', entry_key, f"{prefix}: check terminology; expected: {', '.join(term['preferred'])}.", i, source + json.dumps(variants(term['preferred'], target_language)), value, True, source_terms=source_terms))
             replacements[entry_key] = values
         self.dismissed_issues = []
         for collection in (errors, warnings):
