@@ -65,8 +65,8 @@ function showCheckFilters() {
   for (const [code, name] of names) { const option = new Option(t("Check: {0}", t(name)), 'check:'+code); option.dataset.check = ''; $('filter').append(option); }
   $('filter').value = [...$('filter').options].some(option => option.value === chosen) ? chosen : 'all';
 }
-// The server applies the same rule in Workspace.accept_fixes(): a pending entry without a draft, whose only problem is the chosen check, that has no other reason to be reviewed, and whose proposal is still its automatic fix.
-function pendingFixes(code) { return state.entries.filter(e => e.fix && e.problems.length === 1 && e.problems[0].code === code && e.reasons.length === 1 && e.decision.status === 'pending' && !e.decision.draft && JSON.stringify(e.proposed) === JSON.stringify(e.fix)); }
+// The server decides again in Workspace.accept_fixes(), with this rule: never a term replacement, and otherwise a pending entry without a draft, whose only problem is the chosen check, that has no other reason to be reviewed, and whose proposal is still its automatic fix.
+function pendingFixes(code) { return code === 'term' ? [] : state.entries.filter(e => e.fix && e.problems.length === 1 && e.problems[0].code === code && e.reasons.length === 1 && e.decision.status === 'pending' && !e.decision.draft && JSON.stringify(e.proposed) === JSON.stringify(e.fix)); }
 function showAcceptFixes() {
   const count = filterCheck() ? pendingFixes(filterCheck()).length : 0;
   $('accept-fixes').hidden = !count;
@@ -92,17 +92,18 @@ function showWorkspace() {
   const fixing=!!w.mode && w.mode!=='default';
   if(!$('component').dataset.initialized) {$('component').value=w.component || 'locales';setLanguage(w.language || 'es_419',w.language_name);$('component').dataset.initialized='true';}
   $('export').textContent=t("Download translation ↗");
-  $('workspace-status').textContent=syncFailed ? t("Synchronization did not complete. The last session has been preserved.") : !w.active_id ? t("Prepare your first synchronization.") : !w.candidate_count ? (fixing ? t("No failing checks to fix in {0} / {1}.", w.component, w.language) : t("No pending entries in {0} / {1} in this session.", w.component, w.language)) : w.ready ? t("{0} proposals ready for review.", w.candidate_count) : fixing ? t("{0} strings fail a Weblate check.", w.candidate_count) : t("{0} entries awaiting translation.", w.candidate_count);
+  $('workspace-status').textContent=syncFailed ? t("Synchronization did not complete. The last session has been preserved.") : !w.active_id ? t("Prepare your first synchronization.") : !w.candidate_count ? (fixing ? t(w.mode==='checks'?"No failing checks to fix in {0} / {1}.":"Nothing to fix for the chosen groups in {0} / {1}.", w.component, w.language) : t("No pending entries in {0} / {1} in this session.", w.component, w.language)) : w.ready ? t("{0} proposals ready for review.", w.candidate_count) : fixing ? t(w.mode==='checks'?"{0} strings fail a Weblate check.":"{0} strings use a translation you chose to replace.", w.candidate_count) : t("{0} entries awaiting translation.", w.candidate_count);
   $('workspace-detail').textContent=w.demo ? t("Try reviewing the sample proposals.") : t("{0}AI proposes translations; you review them before downloading.", w.created_at ? t("Base downloaded: ")+formatDateTime(w.created_at)+'. ' : '');
   $('sessions').replaceChildren();
   if(!w.sessions.length) {const option=textNode('option',t("No sessions yet"));option.value='';$('sessions').append(option);}
-  for(const session of w.sessions) {const option=textNode('option',t("{0} / {1} · {2} · {3} entries", session.component || 'regulations', session.language || 'es_419', formatDateTime(session.created_at), session.candidates)+(session.mode==='checks'?' · '+t("Weblate checks"):''));option.value=session.id;$('sessions').append(option);}
+  for(const session of w.sessions) {const option=textNode('option',t("{0} / {1} · {2} · {3} entries", session.component || 'regulations', session.language || 'es_419', formatDateTime(session.created_at), session.candidates)+(session.mode==='checks'?' · '+t("Weblate checks"):session.mode==='consistency'?' · '+t("consistency"):''));option.value=session.id;$('sessions').append(option);}
   $('sessions').value=w.active_id || '';
   $('open-session').disabled=!w.sessions.length;
   $('copy-prompt').disabled=!w.active_id || !w.candidate_count;
   $('load-proposals').disabled=!w.active_id || !w.candidate_count;
   $('reference-proposals').hidden=!w.reference || !w.candidate_count || w.reference_count!==w.candidate_count || w.ai_completed || w.ready;
   $('reference-proposals').textContent=t("Use {0} as proposals", w.reference?.language_name || '');
+  $('consistency-open').disabled=!w.active_id;
   $('fix-proposals').hidden=!fixing || !w.candidate_count || w.ai_completed || w.ready;
   $('fix-proposals').textContent=t("Review with automatic fixes ({0})", w.fix_count || 0);
   showDismissList();
@@ -270,9 +271,10 @@ function renderEntry() {
   $('entry-issues').replaceChildren(textNode('p',t("Found by the last download check."),'legend'), ...(reviewIssues?.issues || []).map(issueRow));
   const problems = e.problems || [];
   $('entry-problems').hidden = !problems.length;
-  $('entry-problems').replaceChildren(...problems.map(problem => textNode('p', t("Weblate check · {0}: {1}", t(problem.name), t(problem.description)))));
+  // Only a consistency problem has a detail: what was found (a translation, or the English term when the string uses none of the listed translations) and the translation the reviewer chose to keep.
+  $('entry-problems').replaceChildren(...problems.map(problem => textNode('p', problem.detail ? `${t(problem.name)}: ${t(problem.description)} ${problem.detail}` : t("Weblate check · {0}: {1}", t(problem.name), t(problem.description)))));
   if (e.web_url) { const link = textNode('a', t("Open this string in Weblate ↗")); link.href = e.web_url; link.target = '_blank'; link.rel = 'noopener'; $('entry-problems').append(link); }
-  if (e.not_problem) $('entry-problems').append(textNode('p', t("Marked as not a problem. Its translation is kept. Dismiss the check in Weblate to clear it there."), 'legend'));
+  if (e.not_problem) $('entry-problems').append(textNode('p', state.workspace?.mode === 'checks' ? t("Marked as not a problem. Its translation is kept. Dismiss the check in Weblate to clear it there.") : t("Marked as not a problem. Its translation is kept, and the same choice will not queue this string again."), 'legend'));
   $('not-problem').hidden = !problems.length;
   $('not-problem').textContent = e.not_problem ? t("Undo “Not a problem”") : t("Not a problem");
   $('source').replaceChildren();
@@ -533,7 +535,7 @@ async function workspaceAction(path, data={}) {
   const isSync=path==='/api/sync' || path==='/api/generate';
   if(isSync)syncStart();
   else $('error').hidden=true;
-  const buttons=['language','reference','model','manual-mode','generate','reference-proposals','fix-proposals','component','sync','sync-checks','open-session','copy-prompt','load-proposals','export'];
+  const buttons=['language','reference','model','manual-mode','generate','reference-proposals','fix-proposals','component','sync','sync-checks','consistency-open','open-session','copy-prompt','load-proposals','export'];
   buttons.forEach(id=>$(id).disabled=true);
   $('workspace-detail').textContent=path==='/api/sync' ? t("Downloading the current bases from Weblate…") : t("Loading the session…");
   try {state=await api(path,data);syncFailed=false;if(state.workspace.component)$('component').value=state.workspace.component;setLanguage(state.workspace.language,state.workspace.language_name);nextStepSession=state.workspace.active_id;resume();}
@@ -552,6 +554,80 @@ $('sync-checks').onclick=()=>act(async()=>{
   await workspaceAction('/api/sync',{component:$('component').value,language:$('language').value,mode:'checks',provider:'manual'});
 });
 $('fix-proposals').onclick=()=>act(()=>workspaceAction('/api/fix-proposals'));
+// consistency holds the last /api/consistency answer. consistencyChoices maps the id of each ticked group to {keep: the translation to keep, replace: Set of the translations to replace (null stands for strings with none of the listed translations)}.
+let consistency=null;
+const consistencyChoices=new Map();
+async function loadConsistency() {
+  // The previous answer and the ticked groups are dropped first, so that a failed request cannot leave old choices ready to be sent.
+  consistency=null;consistencyChoices.clear();updateConsistency();
+  $('consistency-summary').textContent=t("Checking consistency…");$('consistency-groups').replaceChildren();$('consistency-message').textContent='';
+  try {consistency=await api('/api/consistency',{});}
+  catch(exc) {$('consistency-summary').textContent=t(exc.message);return;}
+  showConsistency();
+}
+// A term is the same translation whatever its case; a whole repeated text is compared exactly. The server decides with these two rules in consistency.problems(); this function only sets what the window shows as kept.
+function sameRendering(group,text,keep) {return text!==null && (group.kind==='repeat'?text===keep:text.toLowerCase()===keep.toLowerCase());}
+// The translation kept by default is the one the glossary prefers, and for other groups the most used one. A glossary term without a preferred translation starts empty, so that the reviewer types one: a forbidden translation is never the default.
+function consistencyDefault(group) {
+  const named=group.renderings.filter(item=>item.text!==null);
+  const keep=group.glossary?(group.preferred[0] ?? ''):(named[0]?.text ?? '');
+  return {keep,replace:new Set(named.filter(item=>item.status!=='preferred' && !sameRendering(group,item.text,keep)).map(item=>item.text))};
+}
+function showConsistency() {
+  if(!consistency)return;
+  const groups=consistency.groups;
+  $('consistency-summary').textContent=(groups.length?t("{0} groups with more than one translation.",groups.length):t("No inconsistency found in the download of this session."))+(consistency.loaded?' '+t("Agent observations loaded; {0} could not be confirmed in the text and were left out.",consistency.discarded):'')+(consistency.ignored?' '+t("observations.json is unreadable or was written for another session or download, and was ignored."):'');
+  $('consistency-prompt').value=consistency.prompt;
+  $('consistency-groups').replaceChildren(...groups.map(group=>{
+    const card=textNode('section','','validation-card'), choice=consistencyChoices.get(group.id);card.dataset.group=group.id;
+    const include=document.createElement('input');include.type='checkbox';include.checked=!!choice;
+    include.onchange=()=>{if(include.checked)consistencyChoices.set(group.id,consistencyDefault(group));else consistencyChoices.delete(group.id);showConsistency();};
+    const heading=textNode('label','');heading.append(include,` ${group.kind==='repeat'?t("Same English text"):group.glossary?t("Glossary term"):t("Term found by the agent")} · ${group.source}`);card.append(heading);
+    if(choice) {
+      const keep=textNode('label',t("Translation to keep"),'consistency-keep');let field;
+      if(group.kind==='repeat'){field=document.createElement('select');field.append(...group.renderings.map(item=>new Option(item.text,item.text)));}
+      else {field=document.createElement('input');field.type='text';field.dir='auto';}
+      field.value=choice.keep;
+      field.onchange=()=>{choice.keep=field.value.trim();for(const text of [...choice.replace])if(sameRendering(group,text,choice.keep))choice.replace.delete(text);showConsistency();};
+      keep.append(field);card.append(keep);
+    }
+    for(const item of group.renderings) {
+      const row=textNode('label','','consistency-row'), kept=choice && (item.status==='preferred' || sameRendering(group,item.text,choice.keep));
+      if(choice) {
+        const replace=document.createElement('input');replace.type='checkbox';replace.disabled=kept;replace.checked=!kept && choice.replace.has(item.text);
+        replace.onchange=()=>{if(replace.checked)choice.replace.add(item.text);else choice.replace.delete(item.text);updateConsistency();};
+        row.append(replace);
+      }
+      const text=textNode('span',item.text===null?t("Other wording"):item.text);text.dir='auto';
+      const example=item.entries[0];
+      row.append(text,textNode('small',[`${item.count}×`,item.status==='preferred'?t("preferred in the glossary"):item.status==='forbidden'?t("forbidden in the glossary"):'',kept?t("kept"):'',example?`${example.context || example.source[0]}: ${example.target[0]}`:''].filter(Boolean).join(' · ')));
+      card.append(row);
+    }
+    return card;
+  }));
+  updateConsistency();
+}
+function consistencyRequest() {
+  return [...consistencyChoices].map(([id,choice])=>{
+    const group=consistency.groups.find(item=>item.id===id);
+    // For a term the glossary does not know, the server needs the term and the translations shown here to find the same group in the new download.
+    return {id,keep:choice.keep,replace:[...choice.replace].filter(text=>!sameRendering(group,text,choice.keep)),...(group.kind==='term' && !group.glossary?{term:group.source,renderings:group.renderings.filter(item=>item.text!==null).map(item=>item.text)}:{})};
+  }).filter(choice=>choice.keep && choice.replace.length);
+}
+function updateConsistency() {$('consistency-apply').disabled=!consistency || !consistencyRequest().length;}
+$('consistency-open').onclick=()=>act(async()=>{await flush();$('consistency-dialog').showModal();await loadConsistency();});
+$('consistency-refresh').onclick=()=>act(loadConsistency);
+$('consistency-close').onclick=()=>$('consistency-dialog').close();
+$('consistency-copy').onclick=()=>act(async()=>{
+  try {await navigator.clipboard.writeText(consistency.prompt);$('consistency-message').textContent=t("✓ Prompt copied. Paste it into this project’s chat.");}
+  catch {$('consistency-prompt').focus();$('consistency-prompt').select();$('consistency-message').textContent=t("The prompt is selected. Copy it with Ctrl+C and paste it into the chat.");}
+});
+// The sync runs on the component and language of the session that was checked, not on the selectors, and never calls the AI: the reviewer first sees what was queued.
+$('consistency-apply').onclick=()=>act(async()=>{
+  const choices=consistencyRequest(), w=state.workspace;
+  $('consistency-dialog').close();
+  await workspaceAction('/api/sync',{component:w.component,language:w.language,mode:'consistency',choices,provider:'manual'});
+});
 $('dismiss-download').onclick=()=>{
   const items=state.workspace.dismiss_list;
   download({filename:`weblate-checks-to-dismiss-${state.workspace.language}.md`,content:[...new Set(items.map(item=>item.name))].map(name=>`## ${name}\n\n`+items.filter(item=>item.name===name).map(item=>`- ${item.component} · ${item.context || item.source[0]}${item.web_url?' · '+item.web_url:''}`).join('\n')).join('\n\n')+'\n'});
@@ -587,7 +663,7 @@ function download(result) {
   $('save').textContent=t("✓ File and summary exported");
 }
 document.addEventListener('keydown',event=>{
-  if($('glossary-dialog').open || $('export-dialog').open || $('connections-dialog').open || $('draft-recovery-dialog').open)return;
+  if($('glossary-dialog').open || $('consistency-dialog').open || $('export-dialog').open || $('connections-dialog').open || $('draft-recovery-dialog').open)return;
   if(syncing)return;
   if(event.ctrlKey && event.key==='Enter' && editing){event.preventDefault();act(approveEdit);return;}
   // Closing a dialog may return focus to a button. Shortcuts

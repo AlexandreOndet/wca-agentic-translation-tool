@@ -35,6 +35,9 @@ class DemoClient:
             {'context': 'demo->welcome', 'source': ['Welcome, %{name}'], 'target': ['Bienvenido, %{name}'], 'fuzzy': True},
             {'context': 'demo->cubes', 'source': ['%{count} cube', '%{count} cubes'], 'target': ['', '', '']},
             {'context': 'demo->untouched', 'source': ['Already translated'], 'target': ['Ya traducido']},
+            # The same English with two translations, for the demo of the consistency check.
+            {'context': 'demo->save_button', 'source': ['Save'], 'target': ['Guardar']},
+            {'context': 'demo->save_menu', 'source': ['Save'], 'target': ['Salvar']},
         ] + CHECKED
         native = '''# DEMO: fictional data. Do not upload to Weblate.
 es-419:
@@ -46,6 +49,8 @@ es-419:
       many: ""
       other: ""
     untouched: Ya traducido
+    save_button: Guardar
+    save_menu: Salvar
     saved: Tus resultados  fueron guardados.
     clock: Clock
 '''

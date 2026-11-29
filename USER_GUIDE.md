@@ -80,3 +80,17 @@ Weblate runs quality checks on every translation: spacing, final punctuation, ta
 7. The application only reads from Weblate, so it cannot dismiss a check there. **To dismiss in Weblate** lists the strings you marked as not a problem in every component of the language, grouped by check, each with a direct link: open it and dismiss the check in Weblate. **Download this list** saves the list as a file. Click **Fix Weblate checks** again later to see what is left.
 
 An automatic fix is offered only when the application is sure of the right text for your language. In French, a missing space before `;`, `!` or `?` becomes a narrow no-break space, and a missing space before `:` becomes a no-break space. Nothing is approved without your click.
+
+## Check consistency
+
+Over time the same English text or term can end up translated in several ways. **Check consistency** finds those cases in the translation that the open session downloaded and lets you choose one translation. Repeated texts are found in any language. Terms are matched as whole words, so in a language written without spaces between words, such as Japanese, Chinese or Thai, few terms are found.
+
+1. Sync the component and language first, so that a session is open. Then click **Check consistency**.
+2. The window lists three kinds of groups. **Same English text** holds identical English strings with different translations. **Glossary term** holds a term whose strings use a translation your glossary forbids. **Term found by the agent** is explained at the end of this section.
+3. Tick a group to fix it and choose the **Translation to keep**. A glossary term starts with the translation your glossary prefers, when it has one, and for any term you can type another one. Untick a translation that is right where it is used: the English "New" can be a button ("Create") in one place and an adjective in another. **Other wording** stands for the strings that use none of the listed translations; tick it to review those strings by hand.
+4. Click **Review the chosen groups**. The application downloads the translation again and prepares a review session holding only the strings that use a translation you chose to replace. Click **Review with automatic fixes (N)**. Where a replacement is possible, a string of a repeated text gets the kept translation as its proposal, and a string with a replaced term gets its own text with that term replaced. Any other string, such as one under **Other wording**, keeps its text for you to edit.
+5. Review the proposals as usual. Under **Show**, the proposals for a repeated text can be accepted together. A replaced term is accepted one string at a time, because the words around it may have to agree with the new term.
+6. If a string is right as it is, click **Not a problem**. The same choice will not queue that string again.
+7. Click **Download translation**, then upload the downloaded file as described under **In Weblate**.
+
+To find terms that are not in your glossary, open **Find more terms with your chat agent** in the window, paste the prompt into this project's chat and, when the agent has finished, click **Check again**. The application keeps only the agent's observations that it can confirm in the text. When you click **Review the chosen groups** with such a term ticked, the term is added to your glossary with the kept translation as preferred and the replaced ones as forbidden (except a replaced translation that is itself part of the kept one), so that proposals in later sessions follow your choice.

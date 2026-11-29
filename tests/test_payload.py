@@ -96,7 +96,7 @@ class PayloadTests(unittest.TestCase):
         demo.component = 'payload'
         result = demo.download()
         self.assertTrue(result['demo'])
-        self.assertEqual(len(json_load(result['native_json'])), 5)
+        self.assertEqual(len(json_load(result['native_json'])), 7)
         client = SimulationClient(self.root / '.env', component='payload')
         with patch.object(Client, 'download', return_value=download()[0]):
             simulated = client.download()

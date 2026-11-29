@@ -10,7 +10,7 @@ Local application for translating Locales (the website’s Ruby YAML), Regulatio
 - Translate only the requested keys into the language specified in `work.json`. Preserve meaning, exceptions, negations, numbers, placeholders, links and references.
 - Respect each entry’s plural form names (`zero`, `one`, `two`, `few`, `many`, `other`) without concatenating them. Locales and Payload CMS PO files are internal references; the server produces the final YAML or JSON.
 - In a fix session (`mode` other than `default` in `work.json`) every entry is already translated and lists its `problems`. Change only what resolves them and use `fix` as the target when present. When `original` is already correct, propose `original` unchanged with a `note` saying why.
-- Write only `proposals.json` using the documented contract. Do not edit bases, manifests, work.json, review.po, decisions or exports. Do not approve entries.
+- Write only `proposals.json` using the documented contract. The one exception is a consistency prompt, which asks for `observations.json` and nothing else. Do not edit bases, manifests, work.json, review.po, decisions or exports. Do not approve entries.
 - Do not read or display `.env`, `data/auth/`, tokens or keys. The server handles authentication. When translating from chat, do not make requests to Weblate or the AI provider.
 - Validate with the prompt’s command, fix technical errors and explain uncertainties in `note`. When finished, tell the user to return to the interface and click **Load proposals** (**Cargar propuestas** in Spanish).
 
@@ -19,6 +19,7 @@ Local application for translating Locales (the website’s Ruby YAML), Regulatio
 - Weblate is accessed only through GET requests; publishing and dismissing checks remain manual. OpenAI generation happens only after an explicit interface action.
 - Automatic generation never approves translations. Preserve technical checks, resumable batches and human review.
 - Automatic fixes for Weblate checks are proposals. Accepting them together is one confirmed human action per check, limited to strings whose only reason for review is that check, and recorded on each decision (`bulk`, `bulk_at`).
+- Listing the consistency groups makes no network request: it reads the files of the open session. Reviewing the chosen groups is a normal read-only sync. An agent's observations are untrusted: keep one only when its term and its translation are found in the entry it names. A term replacement is never accepted in a group.
 - Fix sessions serve every Weblate language. Keep language-specific data in the tables of `app/fixes.py`. The tables that decide when a check fails copy Weblate's own checks; the tables that decide which sign a fix writes hold only conventions known for certain. When the right fix is uncertain for a language, return no fix.
 - The LibreTranslate provider sends source text only to the configured server, or to the user's own installed `libretranslate` command that the app starts on 127.0.0.1 and stops on exit (a configured address always wins), only after an explicit interface action, and never approves translations. LibreTranslate itself downloads language models.
 - Do not add secrets or session data to Git. Do not return credentials in responses, logs or prompts.
