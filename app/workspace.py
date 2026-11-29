@@ -439,9 +439,18 @@ class Workspace:
             else:
                 ignored = True
         result = consistency_groups(english, base, self.work.get('glossary', []), observations, self.manifest.get('language', ''))
+        order = list(english.by_key)
+        position = {entry_key: index for index, entry_key in enumerate(order)}
+
+        def nearby(keys):
+            return [{'source': english.by_key[entry_key].msgid[:300], 'target': forms(base.by_key[entry_key])[0][:300]} for entry_key in keys]
         for found in result['groups']:
             for rendering in found['renderings']:
-                rendering.update(count=len(rendering['entries']), entries=rendering['entries'][:20])
+                rendering.update(count=len(rendering['entries']), entries=rendering['entries'][:100])
+                # A string alone rarely says where it is used. The developer comment and the two strings before and after it in the file let the reviewer judge whether its translation is right in its place.
+                for entry in rendering['entries']:
+                    index = position[entry['key']]
+                    entry.update(comment=english.by_key[entry['key']].comment or '', before=nearby(order[max(0, index - 2):index]), after=nearby(order[index + 1:index + 3]))
         return dict(result, loaded=bool(observations), ignored=ignored, prompt=self.discovery_prompt(folder))
 
     def discovery_prompt(self, folder):

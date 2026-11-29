@@ -1,5 +1,6 @@
 """Find English text and terms translated in several ways, and turn the reviewer's choice of one rendering into problems to review."""
 import json
+import os
 import re
 import unicodedata
 
@@ -42,11 +43,28 @@ def group_id(kind, source):
     return digest(json.dumps([kind, source], ensure_ascii=False))
 
 
-def group(kind, source, glossary, buckets, preferred=()):
+def same_family(first, second):
+    """Whether two renderings look like grammatical forms of the same words: as many words in each, and every pair of words differing only by an ending of one or two letters. This recognises most number, gender and case endings in languages that inflect at the end of a word ("mondial", "mondiaux"). A noun and its adjective ("monde", "mondial") differ by more and stay separate, as do any two renderings the rule does not recognise."""
+    left, right = first.casefold().split(), second.casefold().split()
+    if not left or len(left) != len(right):
+        return False
+    for one, other in zip(left, right):
+        shared = len(os.path.commonprefix([one, other]))
+        # Articles and other very short words change almost entirely ("le", "la", "les"), so one shared first letter is enough for a pair of them to count as the same word.
+        if max(len(one), len(other)) - shared > 2 or shared < (1 if min(len(one), len(other)) <= 3 else 3):
+            return False
+    return True
+
+
+def group(kind, source, glossary, buckets, preferred=(), forms=None):
     # buckets maps (text, status) to entries. sorted() is stable, so renderings used equally often keep the order they were first found in.
-    renderings = [{'text': text, 'status': status, 'entries': entries}
+    # 'forms' lists the texts that count as that rendering: the rendering itself, and for a term found by the agent also its other grammatical forms.
+    renderings = [{'text': text, 'status': status, 'entries': entries, 'forms': (forms or {}).get(text, [text] if text else [])}
                   for (text, status), entries in sorted(buckets.items(), key=lambda pair: -len(pair[1]))]
-    return {'id': group_id(kind, source), 'kind': kind, 'source': source, 'glossary': glossary, 'preferred': list(preferred), 'renderings': renderings}
+    # 'inflection' marks a repeated text whose translations are all forms of the same words, which is usually agreement with the context and not an inconsistency.
+    texts = [item['text'] for item in renderings]
+    inflection = kind == 'repeat' and all(same_family(texts[0], text) for text in texts[1:])
+    return {'id': group_id(kind, source), 'kind': kind, 'source': source, 'glossary': glossary, 'preferred': list(preferred), 'inflection': inflection, 'renderings': renderings}
 
 
 def repeats(english, target):
@@ -57,11 +75,21 @@ def repeats(english, target):
     return [group('repeat', source, False, buckets) for source, buckets in by_source.items() if len(buckets) > 1]
 
 
+def families(words):
+    """Map each rendering to the first listed rendering of the same family (see same_family())."""
+    result = {}
+    for word in words:
+        result[word] = next((first for first in dict.fromkeys(result.values()) if same_family(first, word)), word)
+    return result
+
+
 def rendering(term, text, glossary, language):
     """The bucket of one translated text for a term: (the rendering found or None, the status of that rendering)."""
     if glossary:
         candidates = [(word, 'forbidden') for word in variants(term['forbidden'], language)] + [(word, 'preferred') for word in variants(term['preferred'], language)]
     else:
+        # The agent reports each form it sees, so "mondial", "mondiale" and "mondiaux" arrive as three renderings. Forms of one family are one rendering, named after the first form listed.
+        family = families(term['preferred'])
         candidates = [(word, None) for word in term['preferred']]
     # A rendering that only occurs inside a longer one does not count: a string that says "delegado de la WCA" does not use the shorter rendering "delegado". Longer renderings are therefore looked for first, and blanked once found.
     found = []
@@ -73,6 +101,8 @@ def rendering(term, text, glossary, language):
     hit = next((item for item in found if item[1] == 'forbidden'), found[0] if found else None)
     if not hit:
         return None, None
+    if not glossary:
+        return family[hit[0]], None
     # Every preferred form of a glossary term is the same rendering, named after the first preferred form.
     return (term['preferred'][0], 'preferred') if hit[1] == 'preferred' else hit
 
@@ -89,7 +119,11 @@ def term_groups(english, target, terms, glossary=True, language=''):
     for term in terms:
         found = buckets[id(term)]
         if sum(text is not None for text, _ in found) > 1 or any(status == 'forbidden' for _, status in found):
-            result.append(group('term', term['source'][0], glossary, found, term['preferred'] if glossary else ()))
+            forms = {}
+            if not glossary:
+                for word, first in families(term['preferred']).items():
+                    forms.setdefault(first, []).append(word)
+            result.append(group('term', term['source'][0], glossary, found, term['preferred'] if glossary else (), forms))
     return result
 
 
@@ -168,7 +202,7 @@ def substitute(text, old, new):
 
 
 def fixed(values, changes):
-    # A change is None (no fix possible), ('repeat', translation) or ('term', old, new).
+    # A change is None (no fix possible), ('repeat', translation) or ('term', forms of the replaced rendering, new).
     if None in changes or len(changes) > 1 and any(change[0] == 'repeat' for change in changes):
         return None
     result = list(values)
@@ -176,7 +210,10 @@ def fixed(values, changes):
         if change[0] == 'repeat':
             result = [change[1]]
             continue
-        replaced = [substitute(value, change[1], change[2]) for value in result]
+        replaced = result
+        # Longer forms first, so that a form which is the beginning of another one does not match inside it.
+        for form in sorted(change[1], key=len, reverse=True):
+            replaced = [substitute(value, form, change[2]) for value in replaced]
         # A plural form can hold another inflection of the term, which substitute() does not find. A fix that replaces the term in some forms only would be worse than no fix.
         if any(before == after for before, after in zip(result, replaced)):
             return None
@@ -201,7 +238,7 @@ def valid_choice(choice, found):
 
 
 def problems(found, choices):
-    """Apply the reviewer's choices to the groups `found`. A choice is {'id': group id, 'keep': the translation to keep, 'replace': [translations to replace, None for the entries with none of the listed translations], 'with': optional {replaced translation of a term: the text to put in its place, when that text is not the kept translation}}. Returns 'problems': {entry key: {'problems': [...], 'fix': [forms] when a replacement is possible}}, 'applied': the choices that matched a group, each with the kind, source and glossary flag of that group, and 'unknown': the number of choices that match no group or are malformed."""
+    """Apply the reviewer's choices to the groups `found`. A choice is {'id': group id, 'keep': the translation to keep, 'replace': [translations to replace, None for the entries with none of the listed translations], 'with': optional {replaced translation of a term: the text to put in its place, when that text is not the kept translation}, 'skip': optional [keys of the entries to leave out]}. Returns 'problems': {entry key: {'problems': [...], 'fix': [forms] when a replacement is possible}}, 'applied': the choices that matched a group, each with the kind, source and glossary flag of that group, and 'unknown': the number of choices that match no group or are malformed."""
     if not isinstance(choices, list):
         return {'problems': {}, 'applied': [], 'unknown': 1}
     found = {current['id']: current for current in found}
@@ -212,6 +249,7 @@ def problems(found, choices):
             unknown += 1
             continue
         current, keep, replace, wording = checked
+        skipped = {entry_key for entry_key in choice.get('skip', []) if isinstance(entry_key, str)} if isinstance(choice.get('skip'), list) else set()
         applied.append({'kind': current['kind'], 'source': current['source'], 'glossary': current['glossary'], 'keep': keep, 'replace': replace})
         for item in current['renderings']:
             text = item['text']
@@ -227,8 +265,10 @@ def problems(found, choices):
             elif text.casefold() == wording.get(text, keep).casefold():
                 continue
             else:
-                problem, change = dict(TERM, detail=f'{text} → {wording.get(text, keep)}'), ('term', text, wording.get(text, keep))
+                problem, change = dict(TERM, detail=f'{text} → {wording.get(text, keep)}'), ('term', item['forms'], wording.get(text, keep))
             for entry in item['entries']:
+                if entry['key'] in skipped:
+                    continue
                 fields = pending.setdefault(entry['key'], {'target': entry['target'], 'problems': [], 'changes': []})
                 if problem not in fields['problems']:
                     fields['problems'].append(problem)

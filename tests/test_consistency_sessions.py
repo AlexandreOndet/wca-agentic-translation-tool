@@ -28,7 +28,7 @@ def catalog(translated):
     po = polib.POFile()
     po.metadata = {'Language': 'es_419' if translated else 'en', 'Content-Type': 'text/plain; charset=UTF-8', 'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
     for context, english, spanish in STRINGS:
-        po.append(polib.POEntry(msgctxt=context, msgid=english, msgstr=spanish if translated else english))
+        po.append(polib.POEntry(msgctxt=context, msgid=english, msgstr=spanish if translated else english, comment='Button of the dialog' if context == 'dialog' else ''))
     return str(po)
 
 
@@ -104,6 +104,18 @@ class ConsistencySessionTests(unittest.TestCase):
     def test_a_translation_left_unticked_stays_out_even_when_other_wording_is_ticked(self):
         self.fix([dict(COMPETITOR, replace=['participante', None])])
         self.assertEqual([item['context'] for item in self.workspace.work['entries']], ['ask'])
+
+    def test_a_string_the_reviewer_unticked_is_left_out(self):
+        self.fix([dict(COMPETITOR, skip=[entry_key('ask')])])
+        self.assertEqual([item['context'] for item in self.workspace.work['entries']], ['wait'])
+
+    def test_the_analysis_lists_the_strings_of_each_translation_with_their_surroundings(self):
+        save = self.workspace.consistency()['groups'][0]
+        self.assertEqual([(item['text'], [entry['context'] for entry in item['entries']]) for item in save['renderings']], [('Guardar', ['menu', 'toolbar']), ('Salvar', ['dialog'])])
+        dialog = save['renderings'][1]['entries'][0]
+        self.assertEqual((dialog['source'], dialog['target'], dialog['comment']), (['Save'], ['Salvar'], 'Button of the dialog'))
+        self.assertEqual(([other['target'] for other in dialog['before']], [other['source'] for other in dialog['after']]), (['Guardar'], ['Save', 'Each competitor signs.']))
+        self.assertEqual(save['renderings'][0]['entries'][0]['before'], [])
 
     def test_a_replaced_translation_inside_the_kept_one_queues_only_the_strings_that_use_it_alone(self):
         self.fix([DELEGATE])

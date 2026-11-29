@@ -4,7 +4,7 @@ import unittest
 
 import polib
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
-from consistency import groups, problems, repeats, substitute, term_groups, verified, chosen_terms
+from consistency import groups, problems, repeats, same_family, substitute, term_groups, verified, chosen_terms
 from core import Catalog
 
 
@@ -266,6 +266,29 @@ class ContainedRenderingTests(unittest.TestCase):
         glossary = [{'source': ['Delegate'], 'preferred': ['delegado de la WCA'], 'forbidden': ['delegado']}]
         found = groups(self.english, self.target, glossary)['groups'][0]
         self.assertEqual((self.buckets(found), found['preferred']), ({'delegado de la WCA': ['d1', 'd3'], 'delegado': ['d2']}, ['delegado de la WCA']))
+
+
+class FamilyTests(unittest.TestCase):
+    def test_endings_of_one_or_two_letters_make_one_family_and_other_differences_do_not(self):
+        for first, second, expected in [
+                ('mondial', 'mondiaux', True), ('Inscrit', 'inscrites', True), ('le délégué', 'les délégués', True), ('Teilnehmer', 'Teilnehmerin', True),
+                ('delegado', 'delegadas', True), ('monde', 'mondial', False), ('essai', 'tentative', False), ('compétition', 'compétiteur', False),
+                ('feuille de temps', 'feuille', False), ('', 'x', False)]:
+            with self.subTest(first=first, second=second):
+                self.assertEqual(same_family(first, second), expected)
+
+    def test_forms_reported_by_the_agent_are_one_rendering_and_a_single_family_is_no_group(self):
+        english, target, keys = catalogs(('w1', 'World rank', 'Rang mondial'), ('w2', 'World ranks', 'Rangs mondiaux'), ('w3', 'World record', 'Record du monde'), ('w4', 'The world final', 'La finale mondiale'))
+        forms = {'source': ['world'], 'preferred': ['mondial', 'mondiaux', 'mondiale'], 'forbidden': []}
+        self.assertEqual(groups(english, target, [], chosen=[forms])['groups'], [])
+        found = groups(english, target, [], chosen=[dict(forms, preferred=['mondial', 'monde', 'mondiaux', 'mondiale'])])['groups'][0]
+        self.assertEqual([(item['text'], item['forms'], len(item['entries'])) for item in found['renderings']], [('mondial', ['mondial', 'mondiaux', 'mondiale'], 3), ('monde', ['monde'], 1)])
+        result = problems([found], [{'id': found['id'], 'keep': 'monde', 'replace': ['mondial'], 'with': {'mondial': 'du monde'}, 'skip': [keys['w4'], 5]}])
+        self.assertEqual({key: fields.get('fix') for key, fields in result['problems'].items()}, {keys['w1']: ['Rang du monde'], keys['w2']: ['Rangs du monde']})
+
+    def test_a_repeated_text_whose_translations_differ_only_by_an_ending_is_marked(self):
+        english, target, _ = catalogs(('a', 'Registered', 'Inscrit'), ('b', 'Registered', 'Inscrite'), ('c', 'New', 'Créer'), ('d', 'New', 'Nouveau'))
+        self.assertEqual({found['source']: found['inflection'] for found in repeats(english, target)}, {'Registered': True, 'New': False})
 
 
 class ChosenTermTests(unittest.TestCase):

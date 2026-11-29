@@ -20,7 +20,12 @@ try{
  assert(await evaluate("document.getElementById('consistency-apply').disabled"),'Nothing is queued before a group is ticked');
  await evaluate("document.querySelector(`[data-group=\"${consistency.groups.find(group=>group.source==='Save').id}\"] input[type=checkbox]`).click()");
  await wait("!document.getElementById('consistency-apply').disabled");
- assert(await evaluate("JSON.stringify(consistencyRequest())===JSON.stringify([{id:consistency.groups.find(group=>group.source==='Save').id,keep:'Guardar',replace:['Salvar']}])"),'The most used translation is kept by default and the other one is replaced');
+ assert(await evaluate("JSON.stringify(consistencyRequest().map(choice=>[choice.id,choice.keep,choice.replace,choice.skip,choice.queued]))===JSON.stringify([[consistency.groups.find(group=>group.source==='Save').id,'Guardar',['Salvar'],[],1]])"),'The most used translation is kept by default and the other one is replaced');
+ assert(await evaluate("[...document.querySelectorAll('.consistency-string')].map(line=>line.textContent).join('|').includes('demo->save_menu') && document.getElementById('consistency-message').textContent===t('Strings that will be queued for review: {0}',1)"),'The strings of each translation are listed, with the number that will be queued');
+ await evaluate("document.querySelector('.consistency-string input').click()");
+ await wait("document.getElementById('consistency-apply').disabled && consistencyRequest().length===0");
+ await evaluate("document.querySelector('.consistency-string input').click()");
+ await wait("!document.getElementById('consistency-apply').disabled");
  await evaluate("{const field=document.querySelector('.consistency-keep select');field.value='Salvar';field.dispatchEvent(new Event('change'));}");
  await wait("JSON.stringify(consistencyRequest().map(choice=>[choice.keep,choice.replace]))===JSON.stringify([['Salvar',['Guardar']]])");
  assert(await evaluate("document.querySelector('.consistency-row.kept span').textContent==='Salvar' && document.querySelector('.consistency-row.replaced span').textContent==='Guardar'"),'Changing the kept translation marks the other one as replaced, with a colour state on each row');

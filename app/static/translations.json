@@ -820,5 +820,14 @@
   "Kept": "Se conserva",
   "Replaced": "Se reemplaza",
   "Left as it is": "Queda como está",
-  "Replace “{0}” with": "Reemplazar «{0}» por"
+  "Replace “{0}” with": "Reemplazar «{0}» por",
+  "Strings: {0}": "Cadenas: {0}",
+  "Strings: {0}, the first {1} listed": "Cadenas: {0}, se listan las primeras {1}",
+  "differs only by an ending": "difiere solo en una terminación",
+  "{0} groups differ only by a grammatical ending, which usually follows the context.": "{0} grupos difieren solo en una terminación gramatical, que suele depender del contexto.",
+  "Show them": "Mostrarlos",
+  "Hide them": "Ocultarlos",
+  "Strings that will be queued for review: {0}": "Cadenas que van a entrar en la revisión: {0}",
+  "Developer comment: {0}": "Comentario de desarrollo: {0}",
+  "Strings next to it in the file": "Cadenas a su lado en el archivo"
 }

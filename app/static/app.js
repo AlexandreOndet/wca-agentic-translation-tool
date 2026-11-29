@@ -106,6 +106,8 @@ function showWorkspace() {
   $('consistency-open').disabled=!w.active_id;
   $('fix-proposals').hidden=!fixing || !w.candidate_count || w.ai_completed || w.ready;
   $('fix-proposals').textContent=t("Review with automatic fixes ({0})", w.fix_count || 0);
+  // After a fix sync the review list stays empty until proposals are loaded, so the button #fix-proposals, which loads the automatic fixes as proposals, is highlighted as the next step for as long as the fix session has no proposals.
+  $('fix-proposals').classList.toggle('primary',fixing && !w.ready);
   showDismissList();
   $('export').disabled=!w.active_id || (!!w.candidate_count && !w.ready);
   $('agent-prompt').value=w.prompt;
@@ -553,11 +555,13 @@ $('sync').onclick=()=>act(async()=>{
 $('sync-checks').onclick=()=>act(async()=>{
   hideNextStep();await flush();
   await workspaceAction('/api/sync',{component:$('component').value,language:$('language').value,mode:'checks',provider:'manual'});
+  showFixStep();
 });
+function showFixStep() {if(!$('fix-proposals').hidden){$('fix-proposals').scrollIntoView({block:'center'});$('fix-proposals').focus();}}
 $('fix-proposals').onclick=()=>act(()=>workspaceAction('/api/fix-proposals'));
-// consistency holds the last /api/consistency answer. consistencyChoices maps the id of each ticked group to {keep: the translation to keep, replace: Set of the translations to replace (null stands for strings with none of the listed translations), wording: Map from a replaced translation of a term to the text typed to put in its place}.
-let consistency=null;
-const consistencyChoices=new Map();
+// consistency holds the last /api/consistency answer. consistencyChoices maps the id of each ticked group to {keep: the translation to keep, replace: Set of the translations to replace (null stands for strings with none of the listed translations), wording: Map from a replaced translation of a term to the text typed to put in its place, skip: Set of the keys of the strings the reviewer unticked}. consistencyOpen remembers which lists of strings the reviewer opened, and showInflection whether the groups that differ only by a grammatical ending are listed.
+let consistency=null, showInflection=false;
+const consistencyChoices=new Map(), consistencyOpen=new Set();
 async function loadConsistency() {
   // The previous answer and the ticked groups are dropped first, so that a failed request cannot leave old choices ready to be sent.
   consistency=null;consistencyChoices.clear();updateConsistency();
@@ -572,7 +576,7 @@ function sameRendering(group,text,keep) {return text!==null && (group.kind==='re
 function consistencyDefault(group) {
   const named=group.renderings.filter(item=>item.text!==null);
   const keep=group.glossary?(group.preferred[0] ?? ''):(named[0]?.text ?? '');
-  return {keep,replace:new Set(named.filter(item=>item.status!=='preferred' && !sameRendering(group,item.text,keep)).map(item=>item.text)),wording:new Map()};
+  return {keep,replace:new Set(named.filter(item=>item.status!=='preferred' && !sameRendering(group,item.text,keep)).map(item=>item.text)),wording:new Map(),skip:new Set()};
 }
 // A close guess of what consistency.substitute() will make of `value` when `old` is replaced with `text`, to show the reviewer before anything is queued. The server computes the real proposal, and alone knows the rule for combining marks. wordRanges() finds the whole words outside tags and placeholders; a capital is passed on only at the start of a sentence.
 function replacedText(value,old,text) {
@@ -585,6 +589,8 @@ function replacedText(value,old,text) {
   }
   return result+value.slice(last);
 }
+// A translation found by the agent can have several grammatical forms. The server replaces the longer forms first, and so does this preview.
+function replacedForms(value,forms,text) {return [...forms].sort((a,b)=>b.length-a.length).reduce((result,form)=>replacedText(result,form,text),value);}
 function showConsistency() {
   if(!consistency)return;
   const groups=consistency.groups;
@@ -592,11 +598,12 @@ function showConsistency() {
   $('consistency-prompt').value=consistency.prompt;
   // The list is rebuilt after every change, so the scroll position is put back afterwards.
   const scrolled=$('consistency-groups').scrollTop;
-  $('consistency-groups').replaceChildren(...groups.map(group=>{
+  const hidden=groups.filter(group=>group.inflection && !showInflection && !consistencyChoices.has(group.id));
+  $('consistency-groups').replaceChildren(...groups.filter(group=>!hidden.includes(group)).map(group=>{
     const card=textNode('section','','validation-card'), choice=consistencyChoices.get(group.id);card.dataset.group=group.id;
     const include=document.createElement('input');include.type='checkbox';include.checked=!!choice;
     include.onchange=()=>{if(include.checked)consistencyChoices.set(group.id,consistencyDefault(group));else consistencyChoices.delete(group.id);showConsistency();};
-    const heading=textNode('label','');heading.append(include,` ${group.kind==='repeat'?t("Same English text"):group.glossary?t("Glossary term"):t("Term found by the agent")} · ${group.source}`);card.append(heading);
+    const heading=textNode('label','');heading.append(include,` ${group.kind==='repeat'?t("Same English text"):group.glossary?t("Glossary term"):t("Term found by the agent")} · ${group.source}${group.inflection?' · '+t("differs only by an ending"):''}`);card.append(heading);
     if(choice) {
       const keep=textNode('label',t("Translation to keep"),'consistency-keep');let field;
       if(group.kind==='repeat'){field=document.createElement('select');field.append(...group.renderings.map(item=>new Option(item.text,item.text)));}
@@ -620,9 +627,9 @@ function showConsistency() {
         replace.onchange=()=>{if(replace.checked)choice.replace.add(item.text);else choice.replace.delete(item.text);showConsistency();};
         row.append(replace,textNode('strong',kept?t("Kept"):replaced?t("Replaced"):t("Left as it is")));
       }
-      const text=textNode('span',item.text===null?t("Other wording"):item.text);text.dir='auto';
+      const text=textNode('span',item.text===null?t("Other wording"):item.forms.join(', '));text.dir='auto';
       const example=item.entries[0];
-      row.append(text,textNode('small',[`${item.count}×`,item.status==='preferred'?t("preferred in the glossary"):item.status==='forbidden'?t("forbidden in the glossary"):'',example?`${example.context || example.source[0]}: ${example.target[0].length>120?example.target[0].slice(0,120)+'…':example.target[0]}`:''].filter(Boolean).join(' · ')));
+      row.append(text,textNode('small',[`${item.count}×`,item.status==='preferred'?t("preferred in the glossary"):item.status==='forbidden'?t("forbidden in the glossary"):''].filter(Boolean).join(' · ')));
       card.append(row);
       // A replaced translation of a term gets its own wording field, because the kept translation does not always fit as it stands: "mondial" may have to become "du monde" where "monde" is kept. The line under the field shows what the first string that uses the replaced translation becomes.
       if(replaced && group.kind==='term' && item.text!==null) {
@@ -632,7 +639,7 @@ function showConsistency() {
         wording.append(field);
         if(example) {
           const preview=textNode('small','');preview.dir='auto';
-          preview.append(textNode('span',example.target[0],'removed'),' → ',textNode('span',replacedText(example.target[0],item.text,field.value.trim() || choice.keep),'added'));
+          preview.append(textNode('span',example.target[0],'removed'),' → ',textNode('span',replacedForms(example.target[0],item.forms,field.value.trim() || choice.keep),'added'));
           wording.append(preview);
         }
         card.append(wording);
@@ -641,9 +648,45 @@ function showConsistency() {
         preview.append(textNode('span',item.text,'removed'),' → ',textNode('span',choice.keep,'added'));
         card.append(preview);
       }
+      // The strings of each translation are listed (the first 100: Workspace.consistency() sends no more), so that the reviewer chooses on what the strings say and not on the translation alone. A string of a replaced translation has a tick: unticking it leaves that one string out.
+      const strings=document.createElement('details'), opened=group.id+'|'+item.text;strings.className='consistency-strings';
+      strings.open=item.entries.length<=3 || consistencyOpen.has(opened);
+      strings.ontoggle=()=>{if(strings.open)consistencyOpen.add(opened);else consistencyOpen.delete(opened);};
+      strings.append(textNode('summary',item.count>item.entries.length?t("Strings: {0}, the first {1} listed",item.count,item.entries.length):t("Strings: {0}",item.count)));
+      for(const entry of item.entries) {
+        const line=textNode('label','','consistency-string');
+        if(replaced) {
+          const queued=document.createElement('input');queued.type='checkbox';queued.checked=!choice.skip.has(entry.key);
+          queued.onchange=()=>{if(queued.checked)choice.skip.delete(entry.key);else choice.skip.add(entry.key);updateConsistency();};
+          line.append(queued);
+        }
+        const body=textNode('span','');
+        body.append(textNode('small',entry.context || t("No context")));
+        body.append(markedText(entry.source.join(' / '),group.kind==='term'?[group.source]:[],'text'));
+        const translation=markedText(entry.target.join(' / '),group.kind==='term'?item.forms:[],'text');translation.dir='auto';body.append(translation);
+        if(entry.comment)body.append(textNode('small',t("Developer comment: {0}",entry.comment)));
+        if(entry.before.length || entry.after.length) {
+          const around=document.createElement('details'), near=opened+'|'+entry.key;around.className='consistency-nearby';
+          around.open=consistencyOpen.has(near);
+          around.ontoggle=()=>{if(around.open)consistencyOpen.add(near);else consistencyOpen.delete(near);};
+          around.append(textNode('summary',t("Strings next to it in the file")));
+          for(const [list,className] of [[entry.before,''],[[{source:entry.source[0],target:entry.target[0]}],'current'],[entry.after,'']])for(const other of list) {
+            const row=textNode('div','',className);row.dir='auto';row.append(textNode('span',other.source),' → ',textNode('span',other.target));around.append(row);
+          }
+          body.append(around);
+        }
+        line.append(body);strings.append(line);
+      }
+      card.append(strings);
     }
     return card;
   }));
+  if(groups.some(group=>group.inflection)) {
+    const count=groups.filter(group=>group.inflection).length, toggle=textNode('button',showInflection?t("Hide them"):t("Show them"),'quiet');
+    toggle.onclick=()=>{showInflection=!showInflection;showConsistency();};
+    const note=textNode('p',t("{0} groups differ only by a grammatical ending, which usually follows the context.",count)+' ','muted');note.append(toggle);
+    $('consistency-groups').append(note);
+  }
   $('consistency-groups').scrollTop=scrolled;
   updateConsistency();
 }
@@ -652,11 +695,17 @@ function consistencyRequest() {
     const group=consistency.groups.find(item=>item.id===id);
     // For a term the glossary does not know, the server needs the term and the translations shown here to find the same group in the new download.
     const replace=[...choice.replace].filter(text=>!sameRendering(group,text,choice.keep));
+    const skip=group.renderings.filter(item=>replace.includes(item.text)).flatMap(item=>item.entries).filter(entry=>choice.skip.has(entry.key)).map(entry=>entry.key);
     const wording=Object.fromEntries(replace.filter(text=>text!==null && choice.wording.get(text)?.trim()).map(text=>[text,choice.wording.get(text).trim()]));
-    return {id,keep:choice.keep,replace,...(group.kind==='term'?{with:wording}:{}),...(group.kind==='term' && !group.glossary?{term:group.source,renderings:group.renderings.filter(item=>item.text!==null).map(item=>item.text)}:{})};
-  }).filter(choice=>choice.keep && choice.replace.length);
+    const queued=group.renderings.filter(item=>replace.includes(item.text)).reduce((total,item)=>total+item.count-item.entries.filter(entry=>choice.skip.has(entry.key)).length,0);
+    return {id,keep:choice.keep,replace,skip,queued,...(group.kind==='term'?{with:wording}:{}),...(group.kind==='term' && !group.glossary?{term:group.source,renderings:group.renderings.flatMap(item=>item.forms)}:{})};
+  }).filter(choice=>choice.keep && choice.queued);
 }
-function updateConsistency() {$('consistency-apply').disabled=!consistency || !consistencyRequest().length;}
+function updateConsistency() {
+  const queued=consistency?consistencyRequest().reduce((total,choice)=>total+choice.queued,0):0;
+  $('consistency-apply').disabled=!queued;
+  $('consistency-message').textContent=queued?t("Strings that will be queued for review: {0}",queued):'';
+}
 $('consistency-open').onclick=()=>act(async()=>{await flush();$('consistency-dialog').showModal();await loadConsistency();});
 $('consistency-refresh').onclick=()=>act(loadConsistency);
 $('consistency-close').onclick=()=>$('consistency-dialog').close();
@@ -666,9 +715,10 @@ $('consistency-copy').onclick=()=>act(async()=>{
 });
 // The sync runs on the component and language of the session that was checked, not on the selectors, and never calls the AI: the reviewer first sees what was queued.
 $('consistency-apply').onclick=()=>act(async()=>{
-  const choices=consistencyRequest(), w=state.workspace;
+  const choices=consistencyRequest().map(({queued,...choice})=>choice), w=state.workspace;
   $('consistency-dialog').close();
   await workspaceAction('/api/sync',{component:w.component,language:w.language,mode:'consistency',choices,provider:'manual'});
+  showFixStep();
 });
 $('dismiss-download').onclick=()=>{
   const items=state.workspace.dismiss_list;
