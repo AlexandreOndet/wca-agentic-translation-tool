@@ -7,8 +7,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 from glossary_store import DEFAULTS, encode, parse_document
 
 # fr-CA Locales terms that differ from fr (keyed by first English source).
-FR_CA_ONLY = {'Breakfast', 'cutoff', 'Cutoff Round', 'Dinner', 'email', 'hoodie', 'Lunch', 'puzzle',
-              "Rubik's Cube", 'schedule', 'scorecard', 'upload', 'World Championship', 'world record'}
+FR_CA_ONLY = {'Breakfast', 'chat', 'cookie', 'credit card', 'cutoff', 'Cutoff Round', 'Dinner', 'email', 'hoodie',
+              'Lunch', 'puzzle', "Rubik's Cube", 'runner', 'schedule', 'scorecard', 'sponsor', 'sponsorship',
+              'upload', 'World Championship', 'world record'}
 
 
 def entries(stem):
