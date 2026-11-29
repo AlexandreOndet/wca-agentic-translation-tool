@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 
 from glossary import essential, source_matches, variants
-from core import ReviewError, PLACEHOLDER, FORMAT_PLACEHOLDER, tokens, forms
+from core import ReviewError, placeholder_pattern, tokens, forms
 from openai_auth import RESOURCE, NoRedirect, http_json
 from network import AI_IDLE_TIMEOUT, sse_lines
 from workspace import read_json, write_json
@@ -102,18 +102,37 @@ def consistency_examples(review, batch, maximum=8):
     return result
 
 
+def form_references(workspace, item):
+    """The English text each translated form of an entry is checked against, in form order."""
+    return workspace.review.form_sources.get(item['key']) or [item['source'][min(i, len(item['source']) - 1)] for i in range(len(item['original']))]
+
+
+def form_problem(reference, value, pattern):
+    """Why one translated form cannot be stored: 'omitted' (blank or longer than 100000 characters), 'placeholders' or 'characters'. None when it can."""
+    if not value.strip() or len(value) > 100000:
+        return 'omitted'
+    if tokens(pattern, reference) != tokens(pattern, value):
+        return 'placeholders'
+    if any(ord(char) < 32 and char not in '\n\r\t' for char in value):
+        return 'characters'
+    return None
+
+
 def batch_context(workspace, batch):
+    # 'checks' holds, for each entry, the English text of every form and the entry's flags. The LibreTranslate provider reads 'checks' to test each translated form itself and keep the English for an entry that has a failing form, because validate_batch() rejects a whole batch for one bad form.
+    # wire_context() removes 'checks', so the prompts sent to hosted models do not include it.
     return {'language': workspace.work.get('language', 'es_419'),
             'language_name': workspace.work.get('language_name', 'es_419'),
             'component': workspace.work.get('component', 'regulations'),
             'requested_entries': [compact_entry(item) for item in batch],
             'glossary': relevant_glossary(workspace.work.get('glossary', []), batch, workspace.work.get('language', 'es_419')),
-            'consistency_examples': consistency_examples(workspace.review, batch)}
+            'consistency_examples': consistency_examples(workspace.review, batch),
+            'checks': {item['key']: {'references': form_references(workspace, item), 'flags': item.get('flags', [])} for item in batch}}
 
 
 def wire_context(context):
     """Temporary IDs on the wire only; sessions retain original keys."""
-    result = dict(context)
+    result = {name: value for name, value in context.items() if name != 'checks'}
     mapping, requested = {}, []
     for index, item in enumerate(context.get('requested_entries', []), 1):
         short = str(index)
@@ -157,17 +176,19 @@ def validate_batch(workspace, batch, payload):
             raise ReviewError('AI returned unrequested or duplicate keys.')
         source = expected[item['key']]
         values = item.get('target')
-        if not isinstance(values, list) or len(values) != len(source['original']) or not all(isinstance(v, str) and v.strip() and len(v) <= 100000 for v in values):
+        if not isinstance(values, list) or len(values) != len(source['original']) or not all(isinstance(v, str) for v in values):
+            raise ReviewError('AI omitted translations or plural forms.')
+        pattern = placeholder_pattern(source.get('flags', []))
+        problems = [form_problem(reference, value, pattern) for reference, value in zip(form_references(workspace, source), values)]
+        if 'omitted' in problems:
             raise ReviewError('AI omitted translations or plural forms.')
         if not isinstance(item.get('note'), str):
             raise ReviewError('AI returned an invalid note.')
-        pattern = FORMAT_PLACEHOLDER if any(flag in source.get('flags', []) for flag in ('c-format', 'python-format', 'objc-format')) else PLACEHOLDER
-        references = workspace.review.form_sources.get(item['key']) or [source['source'][min(i, len(source['source']) - 1)] for i in range(len(values))]
-        for reference, value in zip(references, values):
-            if tokens(pattern, reference) != tokens(pattern, value):
-                raise ReviewError(f'Incorrect placeholders in {source["context"]}.')
-            if any(ord(char) < 32 and char not in '\n\r\t' for char in value):
-                raise ReviewError('AI returned invalid control characters.')
+        problem = next(filter(None, problems), None)
+        if problem == 'placeholders':
+            raise ReviewError(f'Incorrect placeholders in {source["context"]}.')
+        if problem:
+            raise ReviewError('AI returned invalid control characters.')
         result[item['key']] = {'key': item['key'], 'target': values, 'note': item['note']}
     if set(result) != set(expected):
         raise ReviewError('AI did not return all batch keys.')

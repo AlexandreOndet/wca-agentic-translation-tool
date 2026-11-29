@@ -21,6 +21,8 @@ from core import Review, ReviewError
 from server import make_handler
 from connections import Connections
 from locales import convert_units
+# unittest runs a module's setUpModule, so this import keeps LIBRETRANSLATE_URL and LIBRETRANSLATE_API_KEY from the developer's shell out of these tests too.
+from test_libretranslate import setUpModule
 
 
 @unittest.skipUnless(os.environ.get('RUN_BROWSER_TESTS') == '1', 'Optional: RUN_BROWSER_TESTS=1, Chrome and Node >=22')
