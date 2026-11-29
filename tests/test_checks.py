@@ -219,6 +219,29 @@ class FixSessionTests(unittest.TestCase):
         self.assertEqual(state['workspace']['dismiss_list'], [])
         self.assertEqual(self.workspace.review.approved_keys(), [GREETING])
 
+    def test_accepting_an_unchanged_proposal_counts_as_not_a_problem(self):
+        self.checks()
+        self.workspace.fix_proposals()
+        self.workspace.decide(UNCHANGED, {'status': 'accepted'}, 0)
+        state = self.workspace.snapshot()
+        self.assertTrue(self.entry(state, UNCHANGED)['not_problem'])
+        self.assertEqual([item['code'] for item in state['workspace']['dismiss_list']], ['multiple_capital'])
+        self.assertEqual(self.workspace.review.approved_keys(), [])
+        self.checks()
+        self.assertEqual([item['key'] for item in self.workspace.work['entries']], [GREETING])
+
+    def test_changing_the_text_after_accepting_it_unchanged_withdraws_the_mark(self):
+        self.checks()
+        self.workspace.fix_proposals()
+        self.workspace.decide(UNCHANGED, {'status': 'edited', 'values': ['Sin cambios']}, 0)
+        self.assertEqual(len(self.workspace.snapshot()['workspace']['dismiss_list']), 1)
+        self.workspace.decide(UNCHANGED, {'status': 'edited', 'values': ['Sin Cambios']}, 1)
+        state = self.workspace.snapshot()
+        self.assertEqual((self.entry(state, UNCHANGED)['not_problem'], state['workspace']['dismiss_list']), (False, []))
+        self.workspace.decide(UNCHANGED, {'status': 'accepted'}, 2)
+        self.workspace.decide(UNCHANGED, {'status': 'pending'}, 3)
+        self.assertEqual(self.workspace.snapshot()['workspace']['dismiss_list'], [])
+
     def test_actions_from_a_stale_tab_are_refused_as_stale(self):
         self.checks()
         self.workspace.fix_proposals()
