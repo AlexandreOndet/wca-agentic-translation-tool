@@ -152,11 +152,11 @@
         "attempts"
       ],
       "preferred": [
-        "essai",
-        "essais"
+        "tentative",
+        "tentatives"
       ],
       "forbidden": [],
-      "note": "Regulations: toujours « essai ». Locales utilise parfois « tentative »."
+      "note": "Remplace « essai »."
     },
     {
       "source": [
@@ -549,11 +549,11 @@
         "extra attempts"
       ],
       "preferred": [
-        "essai supplémentaire",
-        "essais supplémentaires"
+        "tentative supplémentaire",
+        "tentatives supplémentaires"
       ],
       "forbidden": [],
-      "note": "Regulations"
+      "note": "Remplace « essai supplémentaire »."
     },
     {
       "source": [
@@ -1774,7 +1774,9 @@
         "WCA ID"
       ],
       "preferred": [
-        "ID WCA"
+        "ID WCA",
+        "identifiant WCA",
+        "identifiants WCA"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1805,11 +1807,11 @@
         "WCA Major Championship Team"
       ],
       "preferred": [
-        "Équipe des championnats majeurs de la WCA",
-        "Équipe des championnats majeurs"
+        "Équipe des grands championnats de la WCA",
+        "Équipe des grands championnats"
       ],
       "forbidden": [],
-      "note": "Locales. La description dit « grands championnats »."
+      "note": "Locales"
     },
     {
       "source": [
@@ -1829,10 +1831,12 @@
       ],
       "preferred": [
         "Dirigeants de la WCA",
-        "Dirigeants"
+        "Dirigeants",
+        "Responsables de la WCA",
+        "Responsables"
       ],
       "forbidden": [],
-      "note": "Locales: « Responsables » dans « Officers & Board »."
+      "note": "Locales"
     },
     {
       "source": [
