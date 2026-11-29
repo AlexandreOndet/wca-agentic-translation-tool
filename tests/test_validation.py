@@ -93,6 +93,13 @@ class ValidationTests(unittest.TestCase):
         issue=self.report()['errors'][0];self.dismiss(issue);self.dismiss(issue,False)
         self.assertEqual(self.report()['errors'][0]['id'],issue['id'])
 
+    def test_glossary_words_stay_out_of_the_fingerprint(self):
+        flagged=self.review.issue('forbidden_term',self.singular,'',0,'venue','local',True,source_terms=['venue'],target_terms=['local'])
+        self.assertEqual(flagged['id'],self.review.issue('forbidden_term',self.singular,'',0,'venue','local',True)['id'])
+        self.assertEqual((flagged['source_terms'],flagged['target_terms']),(['venue'],['local']))
+        self.decide(self.singular,values=['Hola sin variable'])
+        self.assertFalse({'source_terms','target_terms'}&set(self.report()['errors'][0]))
+
     def test_only_the_selected_plural_form_is_dismissed(self):
         self.decide(self.plural,values=['Un cubo {extra}','Muchos cubos {extra}'])
         issues=self.report()['errors'];self.assertEqual(len(issues),2)

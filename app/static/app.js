@@ -201,11 +201,13 @@ function inlineDiff(a, b) {
   return box;
 }
 function flagLabel(flag) { return `${flag.term} → ${flag.replacement.join(' / ')}`; }
-// wordRanges() finds words only where they stand as whole words, the same rule as contains() in glossary.py, so that a highlight shows what the glossary check matched. The longest word is tried first, so that "competition series" wins over "competition".
+// wordRanges() finds words only where they stand as whole words, the same rule as contains() in glossary.py. It skips a word that overlaps a URL, tag, placeholder or address, because prose() in core.py blanks those parts before the glossary check. state.untranslatable holds the pattern of those parts, which the server sends (UNTRANSLATABLE.pattern in core.py). The longest word is tried first, so that "competition series" wins over "competition".
+// shortcut: in state.untranslatable, JavaScript reads \w and \d as ASCII only, and its \s differs from Python's on U+FEFF and a few control characters. Next to a non-ASCII letter or digit, or next to one of those characters, a highlight can therefore disagree with the glossary check. Revisit this shortcut when a reviewer reports a wrong highlight in non-Latin text.
 function wordRanges(value, words) {
   const terms = [...words].sort((a,b) => b.length-a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
   if (!terms.length) return [];
-  return [...value.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])(${terms.join('|')})(?![\\p{L}\\p{N}_])`,'giu'))].map(match => [match.index, match.index+match[0].length]);
+  const blanked = [...value.matchAll(new RegExp(state.untranslatable,'gu'))].map(match => [match.index, match.index+match[0].length]);
+  return [...value.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])(${terms.join('|')})(?![\\p{L}\\p{N}_])`,'giu'))].map(match => [match.index, match.index+match[0].length]).filter(([from,to]) => !blanked.some(([start,end]) => from<end && start<to));
 }
 function markedText(value, words, className, title) {
   const box = textNode('div','',className); let last = 0;
@@ -217,7 +219,7 @@ function markedText(value, words, className, title) {
   box.append(value.slice(last));
   return box;
 }
-// issueWords() collects the words that the open terminology warnings of one entry are about: field is 'source_terms' for the English or 'target_terms' for the translation (see issue() in core.py).
+// issueWords() collects the words that the open terminology warnings of one entry are about: field is 'source_terms' for the English or 'target_terms' for the translation (see issue() in core.py). For a translation, callers pass only the warnings of the plural form being shown, because each terminology warning is about one form (its `form` field).
 function issueWords(issues, field) { return [...new Set(issues.filter(item => item.severity!=='dismissed').flatMap(item => item[field] || []))]; }
 function flagText(value, flags, label) {
   const box = markedText(value, flags.map(flag => flag.term), 'text', word => t("Glossary: {0}", flagLabel(flags.find(item => item.term.toLocaleLowerCase() === word.toLocaleLowerCase()) || flags[0])));
@@ -231,7 +233,7 @@ function renderEntry() {
   store(positionKey(),e.key);
   $('position').textContent = t("CHANGE {0} OF {1}", state.entries.indexOf(e)+1, state.entries.length);
   $('context').textContent = e.context || t("No context"); $('status').textContent = t(labels[e.decision.status]) + (e.conflict ? t(" · Conflict") : '');
-  if (reviewIssues && reviewIssues.key!==e.key) reviewIssues=null;
+  if (reviewIssues && (reviewIssues.key!==e.key || reviewIssues.session!==state.workspace?.revision)) reviewIssues=null;
   $('entry-issues').hidden = !reviewIssues?.issues.length;
   $('entry-issues').replaceChildren(textNode('p',t("Found by the last download check."),'legend'), ...(reviewIssues?.issues || []).map(issueRow));
   $('source').replaceChildren();
@@ -254,7 +256,7 @@ function renderEntry() {
     const comparison = textNode('div','','comparison');
     const oldBox = textNode('section','','translation'), newBox = textNode('section','','translation proposal');
     oldBox.append(textNode('h3',fromReference ? t("Reference · {0}", state.workspace.reference.language) : t("Original translation")), diffText(before,'removed'));
-    newBox.append(textNode('h3',e.decision.status==='edited' || e.decision.draft ? t("Your version") : t("Proposal")), diffText(after,'added',issueWords(reviewIssues?.issues || [],'target_terms')));
+    newBox.append(textNode('h3',e.decision.status==='edited' || e.decision.draft ? t("Your version") : t("Proposal")), diffText(after,'added',issueWords((reviewIssues?.issues || []).filter(item => item.form===i),'target_terms')));
     comparison.append(oldBox,newBox); $('forms').append(comparison);
   });
   $('forms').append(textNode('p',t("Green: added text · Red strikethrough: removed text."),'legend'));
@@ -715,7 +717,7 @@ $('chatgpt-connect').onclick=()=>act(async()=>{
 });
 const exportDrafts=new Map(), exportExpanded=new Set();
 let exportReport, exportBusy=false;
-// reviewIssues holds the errors and warnings of the download-dialog card whose "Go to review" button was clicked, without the dismissed ones, so that the review screen can say why the entry was flagged. renderEntry() shows them in #entry-issues while that entry stays selected. openExport() clears reviewIssues, because opening the download dialog runs the checks again.
+// reviewIssues holds the errors and warnings of the download-dialog card whose "Go to review" button was clicked, without the dismissed ones, so that the review screen can say why the entry was flagged. renderEntry() shows them in #entry-issues while that entry stays selected and state.workspace.revision stays the same. An entry has the same key in the session of another language, so without the revision test the warnings of one session would show on that entry in the other session. The server changes state.workspace.revision whenever a session switch, a sync or loading proposals opens a session. openExport() clears reviewIssues, because opening the download dialog runs the checks again.
 // shortcut: reviewIssues is not checked again after an edit, so #entry-issues can show a warning that the edit already fixed. Rebuild reviewIssues from /api/validate-export after each saved decision if the outdated warning confuses reviewers.
 let reviewIssues=null;
 function updateDownload() {
@@ -767,11 +769,11 @@ function validation(result) {
       entry.source.forEach(source=>card.append(markedText(source,issueWords(issues,'source_terms'),'text export-source')));
       if(!exportExpanded.has(entryKey))values.forEach((value,index)=>{
         if(values.length>1)card.append(textNode('div',t("Form {0}", entry.plural_forms?.[index] || index),'plural-label'));
-        const target=markedText(value,issueWords(issues,'target_terms'),'text export-target');target.dir='auto';card.append(target);
+        const target=markedText(value,issueWords(issues.filter(item=>item.form===index),'target_terms'),'text export-target');target.dir='auto';card.append(target);
       });
       const actions=textNode('div','','actions');
       const correct=textNode('button',t("Correct here"));correct.className='correct-check';correct.hidden=exportExpanded.has(entryKey);correct.onclick=()=>{exportExpanded.add(entryKey);validation(exportReport);};
-      const review=textNode('button',t("Go to review"),'quiet');review.onclick=()=>act(async()=>{await closeExport();$('filter').value='all';$('search').value='';reviewIssues={key:entryKey,issues:issues.filter(item=>item.severity!=='dismissed')};await select(entryKey);});
+      const review=textNode('button',t("Go to review"),'quiet');review.onclick=()=>act(async()=>{await closeExport();$('filter').value='all';$('search').value='';reviewIssues={key:entryKey,session:state.workspace?.revision,issues:issues.filter(item=>item.severity!=='dismissed')};await select(entryKey);});
       actions.append(correct,review);card.append(actions);
       if(exportExpanded.has(entryKey)) {
         const editor=textNode('div','','export-editor');

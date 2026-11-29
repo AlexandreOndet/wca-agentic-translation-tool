@@ -166,6 +166,7 @@ TECHNICAL = re.compile(r'\]\(([^)]+)\)|https?://[^\s<>\)\]]+|</?[A-Za-z][^>]*>|\
 # A link target, a URL, a tag and a placeholder such as %{venue} must be the same in the translation as in the English, so a glossary word inside them is not the translator's choice. prose() blanks those parts of the English and of the translation before the terminology checks. Without prose(), a link to /regulations/ raises a terminology warning that no translation can fix. The visible text of a link is still checked.
 # BARE_ADDRESS matches an address written without http, such as worldcubeassociation.org/competitions/WC2003. The "/" after the domain is required, because two words joined by a dot without a path are too often ordinary text. BARE_ADDRESS is not part of TECHNICAL, because prepare_export() also uses TECHNICAL to warn when links and tags differ between the English and the translation, and libretranslate.py uses TECHNICAL to hide them from the translation engine. Adding BARE_ADDRESS to TECHNICAL would change both.
 BARE_ADDRESS = r'(?<![\w@.])(?:[A-Za-z\d-]+\.)+[A-Za-z]{2,}/[^\s<>)\]]*'
+# Review.snapshot() sends UNTRANSLATABLE.pattern to the page, which builds a JavaScript RegExp from it (g and u flags) so that the highlights on the page skip the parts that prose() blanks. Use only syntax that JavaScript accepts in UNTRANSLATABLE. The comment above wordRanges() in static/app.js lists the character classes that JavaScript reads differently from Python.
 UNTRANSLATABLE = re.compile(TECHNICAL.pattern + '|' + PLACEHOLDER.pattern + '|' + BARE_ADDRESS)
 
 
@@ -315,13 +316,18 @@ class Review:
             decision = self.document['decisions'].get(entry_key, {'status': 'pending'})
             counts[decision['status']] += 1
             items.append({'key': entry_key, 'context': entry.msgctxt or '', 'source': [entry.msgid] + ([entry.msgid_plural] if entry.msgid_plural else []), 'original': forms(entry), 'proposed': forms(self.proposed.by_key[entry_key]), 'current': forms(self.recent.by_key[entry_key]) if self.recent else None, 'decision': decision, 'conflict': self.conflict(entry_key, decision), 'comment': entry.comment, 'translator_comment': entry.tcomment, 'references': entry.occurrences, 'flags': entry.flags})
-        return {'revision': self.document['revision'], 'counts': counts, 'entries': items, 'recent': self.recent is not None, 'total_entries': len(self.original.entries)}
+        return {'revision': self.document['revision'], 'counts': counts, 'entries': items, 'recent': self.recent is not None, 'total_entries': len(self.original.entries), 'untranslatable': UNTRANSLATABLE.pattern}
 
-    def issue(self, code, entry_key, message, form=None, reference='', value='', dismissible=False, **words):
-        # words holds source_terms and target_terms: the glossary words that a terminology warning is about, which the download dialog highlights in the English and in the translation. They stay out of the fingerprint, because a changed fingerprint would bring back every warning that a reviewer already dismissed.
+    def issue(self, code, entry_key, message, form=None, reference='', value='', dismissible=False, source_terms=None, target_terms=None):
+        # source_terms and target_terms stay out of the fingerprint. Dismissals are keyed by the fingerprint, so adding them would bring back the terminology warnings that reviewers already dismissed.
         fingerprint = digest(json.dumps([entry_key, code, form, reference, value], ensure_ascii=False))
-        return {'id': fingerprint, 'key': entry_key, 'code': code, 'form': form,
-                'message': message, 'dismissible': dismissible, **words}
+        result = {'id': fingerprint, 'key': entry_key, 'code': code, 'form': form,
+                  'message': message, 'dismissible': dismissible}
+        if source_terms:
+            result['source_terms'] = source_terms
+        if target_terms:
+            result['target_terms'] = target_terms
+        return result
 
     def dismiss_check(self, issue_id, revision, dismissed=True):
         self.check_revision(revision)
@@ -402,7 +408,7 @@ class Review:
                         if forbidden.casefold() in seen_forbidden:
                             continue
                         seen_forbidden.add(forbidden.casefold())
-                        if forbidden and re.search(r'(?<!\w)' + re.escape(forbidden) + r'(?!\w)', readable, re.I):
+                        if contains(readable, [forbidden]):
                             warnings.append(self.issue('forbidden_term', entry_key, f'{prefix}: term forbidden by the glossary: {forbidden}.', i, source + forbidden, value, True, source_terms=source_terms, target_terms=[forbidden]))
                     if check_preferred and term['preferred'] and not contains(readable, variants(term['preferred'], target_language)):
                         warnings.append(self.issue('preferred_term', entry_key, f"{prefix}: check terminology; expected: {', '.join(term['preferred'])}.", i, source + json.dumps(variants(term['preferred'], target_language)), value, True, source_terms=source_terms))

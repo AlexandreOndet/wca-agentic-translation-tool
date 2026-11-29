@@ -28,6 +28,7 @@ try {
  await evaluate("act(()=>select(state.entries.find(e=>e.context==='meal').key))");
  await wait("current()?.context==='meal' && !document.getElementById('reference-panel').hidden");
  assert(await evaluate("(()=>{const m=document.querySelector('#reference-text mark.flag');return m && m.textContent==='Petit-déjeuner' && m.title.includes('Déjeuner');})()"),'Divergent glossary term is flagged');
+ assert(await evaluate("flagText('Petit-déjeuner, https://x.org/Petit-déjeuner',current().reference_flags).querySelectorAll('mark.flag').length===1"),'A reference term inside a URL is not flagged');
  assert(await evaluate("document.getElementById('metadata').textContent.includes('Petit-déjeuner → Déjeuner')"),'Flags listed in details');
  assert(await evaluate("current().proposed[0]==='Petit-déjeuner à %s' && current().note.includes('Petit-déjeuner → Déjeuner') && state.counts.pending===2"),'Reference copied as pending proposals');
  assert(await evaluate("document.querySelector('.comparison h3').textContent==='Reference · fr'"),'Empty original is compared with the reference');
