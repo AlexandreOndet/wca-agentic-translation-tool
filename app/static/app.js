@@ -179,7 +179,16 @@ function diff(a, b) {
   }
   return [old, proposed];
 }
-function diffText(parts, className) { const box = textNode('div','','text'); for (const part of parts) box.append(textNode('span',part.text,part.changed ? className : '')); return box; }
+// diffText() also highlights words: a token is highlighted when it lies inside a range of wordRanges(). diff() cuts tokens at every word boundary, so a range is always made of whole tokens. The exception is a very long text, which diff() returns as a single token: such a text is shown without highlight.
+function diffText(parts, className, words=[]) {
+  const box = textNode('div','','text'), ranges = wordRanges(parts.map(part => part.text).join(''), words); let at = 0;
+  for (const part of parts) {
+    const span = textNode('span',part.text,part.changed ? className : '');
+    if (ranges.some(([from,to]) => from<=at && at+part.text.length<=to)) span.classList.add('flag');
+    box.append(span); at += part.text.length;
+  }
+  return box;
+}
 // diff() returns the old and the new token lists separately. Unchanged tokens appear in both lists in the same order, so one pass merges the lists into a single text that shows each removed and added token where it occurs.
 function inlineDiff(a, b) {
   const [old, proposed] = diff(a, b), box = textNode('div','','text'); let j = 0;
@@ -192,19 +201,27 @@ function inlineDiff(a, b) {
   return box;
 }
 function flagLabel(flag) { return `${flag.term} → ${flag.replacement.join(' / ')}`; }
-function flagText(value, flags, label) {
-  const box = textNode('div','','text');
-  if (label) box.append(textNode('div',label,'plural-label'));
-  const terms = flags.map(flag => flag.term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
-  const pattern = terms.length && new RegExp(`(?<![\\p{L}\\p{N}_])(${terms.join('|')})(?![\\p{L}\\p{N}_])`,'giu');
-  let last = 0;
-  for (const match of pattern ? value.matchAll(pattern) : []) {
-    box.append(value.slice(last, match.index));
-    const flag = flags.find(item => item.term.toLocaleLowerCase() === match[0].toLocaleLowerCase()) || flags[0];
-    const mark = textNode('mark',match[0],'flag'); mark.title = t("Glossary: {0}", flagLabel(flag)); box.append(mark);
-    last = match.index + match[0].length;
+// wordRanges() finds words only where they stand as whole words, the same rule as contains() in glossary.py, so that a highlight shows what the glossary check matched. The longest word is tried first, so that "competition series" wins over "competition".
+function wordRanges(value, words) {
+  const terms = [...words].sort((a,b) => b.length-a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  if (!terms.length) return [];
+  return [...value.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])(${terms.join('|')})(?![\\p{L}\\p{N}_])`,'giu'))].map(match => [match.index, match.index+match[0].length]);
+}
+function markedText(value, words, className, title) {
+  const box = textNode('div','',className); let last = 0;
+  for (const [from,to] of wordRanges(value, words)) {
+    box.append(value.slice(last, from));
+    const mark = textNode('mark',value.slice(from,to),'flag'); if (title) mark.title = title(mark.textContent); box.append(mark);
+    last = to;
   }
   box.append(value.slice(last));
+  return box;
+}
+// issueWords() collects the words that the open terminology warnings of one entry are about: field is 'source_terms' for the English or 'target_terms' for the translation (see issue() in core.py).
+function issueWords(issues, field) { return [...new Set(issues.filter(item => item.severity!=='dismissed').flatMap(item => item[field] || []))]; }
+function flagText(value, flags, label) {
+  const box = markedText(value, flags.map(flag => flag.term), 'text', word => t("Glossary: {0}", flagLabel(flags.find(item => item.term.toLocaleLowerCase() === word.toLocaleLowerCase()) || flags[0])));
+  if (label) box.prepend(textNode('div',label,'plural-label'));
   return box;
 }
 function editorValues() { return [...document.querySelectorAll('.edit-form')].map(el => el.value); }
@@ -220,7 +237,7 @@ function renderEntry() {
   $('source').replaceChildren();
   const previous = e.previous_source && JSON.stringify(e.previous_source) !== JSON.stringify(e.source) ? e.previous_source : null;
   if (previous) $('source').append(textNode('p',t("Changes since the previous English."),'legend'));
-  e.source.forEach((value,i) => { if (e.source.length>1) $('source').append(textNode('div',i===0?t("Singular"):t("Plural"),'plural-label')); $('source').append(previous ? inlineDiff(previous[i] ?? '',value) : textNode('div',value,'text')); });
+  e.source.forEach((value,i) => { if (e.source.length>1) $('source').append(textNode('div',i===0?t("Singular"):t("Plural"),'plural-label')); $('source').append(previous ? inlineDiff(previous[i] ?? '',value) : markedText(value,issueWords(reviewIssues?.issues || [],'source_terms'),'text')); });
   $('reference-panel').hidden = !e.reference;
   $('use-reference').hidden = !e.reference;
   $('use-reference').replaceChildren(t("Use {0}", state.workspace?.reference?.language_name || '') + ' ', textNode('kbd','U'));
@@ -237,7 +254,7 @@ function renderEntry() {
     const comparison = textNode('div','','comparison');
     const oldBox = textNode('section','','translation'), newBox = textNode('section','','translation proposal');
     oldBox.append(textNode('h3',fromReference ? t("Reference · {0}", state.workspace.reference.language) : t("Original translation")), diffText(before,'removed'));
-    newBox.append(textNode('h3',e.decision.status==='edited' || e.decision.draft ? t("Your version") : t("Proposal")), diffText(after,'added'));
+    newBox.append(textNode('h3',e.decision.status==='edited' || e.decision.draft ? t("Your version") : t("Proposal")), diffText(after,'added',issueWords(reviewIssues?.issues || [],'target_terms')));
     comparison.append(oldBox,newBox); $('forms').append(comparison);
   });
   $('forms').append(textNode('p',t("Green: added text · Red strikethrough: removed text."),'legend'));
@@ -747,10 +764,10 @@ function validation(result) {
     }
     if(entry) {
       const values=exportDrafts.get(entryKey) || entry.decision.draft || (entry.decision.status==='edited'?entry.decision.values:entry.proposed);
-      entry.source.forEach(source=>card.append(textNode('div',source,'text export-source')));
+      entry.source.forEach(source=>card.append(markedText(source,issueWords(issues,'source_terms'),'text export-source')));
       if(!exportExpanded.has(entryKey))values.forEach((value,index)=>{
         if(values.length>1)card.append(textNode('div',t("Form {0}", entry.plural_forms?.[index] || index),'plural-label'));
-        const target=textNode('div',value,'text export-target');target.dir='auto';card.append(target);
+        const target=markedText(value,issueWords(issues,'target_terms'),'text export-target');target.dir='auto';card.append(target);
       });
       const actions=textNode('div','','actions');
       const correct=textNode('button',t("Correct here"));correct.className='correct-check';correct.hidden=exportExpanded.has(entryKey);correct.onclick=()=>{exportExpanded.add(entryKey);validation(exportReport);};

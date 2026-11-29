@@ -66,6 +66,9 @@ try {
  await click('export');await wait("document.getElementById('export-dialog').open && exportReport.errors.length===1");
  assert(await evaluate("document.getElementById('download').disabled"),'Validation error initially blocks download');
  assert(await evaluate("document.querySelector('.validation-card .export-source').textContent.includes('%{name}') && document.querySelector('.validation-card .export-target').textContent==='Bonjour sans variable' && !document.querySelector('.export-edit-form')"),'The card shows the English and the translation without opening the editor');
+ await evaluate("validation({...exportReport,errors:[],warnings:[{...exportReport.errors[0],code:'forbidden_term',source_terms:['hello'],target_terms:['variable']}]})");
+ assert(await evaluate("document.querySelector('.validation-card .export-source mark.flag').textContent==='Hello' && document.querySelector('.validation-card .export-target mark.flag').textContent==='variable'"),'A terminology warning highlights its words in the English and in the translation');
+ await evaluate("validation(exportReport)");
  const unchangedRevision=await evaluate('state.revision');
  await evaluate("document.querySelector('.correct-check').click();document.querySelector('.export-edit-form').value='Borrador que se cancela';document.querySelector('.export-edit-form').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.cancel-correction').click()");
  assert(await evaluate("!document.querySelector('.export-edit-form') && !exportDrafts.size && !document.querySelector('.correct-check').hidden && document.querySelector('.export-target')"),'Cancel closes only the correction editor');
@@ -79,6 +82,8 @@ try {
  await screenshot('exportacion');
  await evaluate("document.querySelector('.validation-card .actions .quiet').click()");await wait("!document.getElementById('export-dialog').open && current()?.context==='greeting' && !document.getElementById('entry-issues').hidden");
  assert(await evaluate("document.querySelectorAll('#entry-issues .validation-issue.error').length===1 && document.querySelector('#entry-issues .validation-issue').textContent.includes('placeholders') && !document.querySelector('#entry-issues button')"),'Go to review shows why the entry was flagged');
+ await evaluate("reviewIssues.issues[0].source_terms=['hello'];reviewIssues.issues[0].target_terms=['sans variable'];renderEntry()");
+ assert(await evaluate("document.querySelector('#source mark.flag').textContent==='Hello' && [...document.querySelectorAll('#forms .proposal span.flag')].map(span=>span.textContent).join('')==='sans variable' && !document.querySelector('#forms .translation:not(.proposal) .flag')"),'The review screen highlights the words of the warning in the English and in the proposal');
  await evaluate("select(state.entries.find(e=>e.context!=='greeting').key)");await wait("current()?.context!=='greeting'");
  assert(await evaluate("document.getElementById('entry-issues').hidden"),'The flag box is hidden on other entries');
  await evaluate("select(state.entries.find(e=>e.context==='greeting').key)");await wait("current()?.context==='greeting'");
