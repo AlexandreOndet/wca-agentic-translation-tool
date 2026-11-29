@@ -144,22 +144,27 @@ def groups(english, target, glossary, observations=(), language='', chosen=None)
 def substitute(text, old, new):
     word = whole_word(old)
 
-    def replace(match):
+    def replace(offset, match):
         # In scripts such as Devanagari, a combining mark right after the match belongs to the same word. The match is then only part of a word and is left alone.
         following = match.string[match.end():match.end() + 1]
         if following and unicodedata.category(following).startswith('M'):
             return match.group(0)
-        # When the occurrence starts with a capital and the replaced rendering does not, the capital comes from the sentence and is carried over. Otherwise the replacement keeps the case the reviewer gave it.
-        if match.group(0)[:1].isupper() and old[:1].islower():
+        # The replacement keeps the case the reviewer gave it, except at the start of a sentence, where a capitalised occurrence of a rendering that is itself written in lowercase passes its capital on. Elsewhere a capital is a choice of the old wording, as in "Record Mondial", and "du monde" must not become "Du monde".
+        before = text[:offset + match.start()]
+        sentence_start = not before.strip() or before.rstrip()[-1] in '.!?\u2026' or '\n' in before[len(before.rstrip()):]
+        if sentence_start and match.group(0)[:1].isupper() and old[:1].islower():
             return new[:1].upper() + new[1:]
         return new
 
     # UNTRANSLATABLE spans are copied unchanged and act as word boundaries, the way prose() blanks them for the terminology checks.
     parts, start = [], 0
-    for span in UNTRANSLATABLE.finditer(text):
-        parts += [word.sub(replace, text[start:span.start()]), span.group(0)]
-        start = span.end()
-    return ''.join(parts) + word.sub(replace, text[start:])
+    for span in list(UNTRANSLATABLE.finditer(text)) + [None]:
+        end = span.start() if span else len(text)
+        parts.append(word.sub(lambda match, offset=start: replace(offset, match), text[start:end]))
+        if span:
+            parts.append(span.group(0))
+            start = span.end()
+    return ''.join(parts)
 
 
 def fixed(values, changes):
@@ -189,12 +194,14 @@ def valid_choice(choice, found):
     if not isinstance(replace, list) or not all(text is None or isinstance(text, str) for text in replace):
         return None
     if current['kind'] == 'repeat':
-        return (current, keep, replace) if keep in [item['text'] for item in current['renderings']] else None
-    return (current, keep.strip(), replace) if plain(keep) else None
+        return (current, keep, replace, {}) if keep in [item['text'] for item in current['renderings']] else None
+    # 'with' is an optional field of the choice. For a term, 'with' gives the text that replaces one rendering when the kept translation does not fit as it stands: "mondial" may have to become "du monde" where the kept translation is "monde".
+    wording = choice.get('with') if isinstance(choice.get('with'), dict) else {}
+    return (current, keep.strip(), replace, {text: value.strip() for text, value in wording.items() if plain(value)}) if plain(keep) else None
 
 
 def problems(found, choices):
-    """Apply the reviewer's choices to the groups `found`. A choice is {'id': group id, 'keep': the translation to keep, 'replace': [translations to replace, None for the entries with none of the listed translations]}. Returns 'problems': {entry key: {'problems': [...], 'fix': [forms] when a replacement is possible}}, 'applied': the choices that matched a group, each with the kind, source and glossary flag of that group, and 'unknown': the number of choices that match no group or are malformed."""
+    """Apply the reviewer's choices to the groups `found`. A choice is {'id': group id, 'keep': the translation to keep, 'replace': [translations to replace, None for the entries with none of the listed translations], 'with': optional {replaced translation of a term: the text to put in its place, when that text is not the kept translation}}. Returns 'problems': {entry key: {'problems': [...], 'fix': [forms] when a replacement is possible}}, 'applied': the choices that matched a group, each with the kind, source and glossary flag of that group, and 'unknown': the number of choices that match no group or are malformed."""
     if not isinstance(choices, list):
         return {'problems': {}, 'applied': [], 'unknown': 1}
     found = {current['id']: current for current in found}
@@ -204,7 +211,7 @@ def problems(found, choices):
         if not checked:
             unknown += 1
             continue
-        current, keep, replace = checked
+        current, keep, replace, wording = checked
         applied.append({'kind': current['kind'], 'source': current['source'], 'glossary': current['glossary'], 'keep': keep, 'replace': replace})
         for item in current['renderings']:
             text = item['text']
@@ -217,10 +224,10 @@ def problems(found, choices):
                 problem, change = dict(REPEAT, detail=f'{text} → {keep}'), ('repeat', keep)
             elif text is None:
                 problem, change = dict(TERM, detail=f"{current['source']} → {keep}"), None
-            elif text.casefold() == keep.casefold():
+            elif text.casefold() == wording.get(text, keep).casefold():
                 continue
             else:
-                problem, change = dict(TERM, detail=f'{text} → {keep}'), ('term', text, keep)
+                problem, change = dict(TERM, detail=f'{text} → {wording.get(text, keep)}'), ('term', text, wording.get(text, keep))
             for entry in item['entries']:
                 fields = pending.setdefault(entry['key'], {'target': entry['target'], 'problems': [], 'changes': []})
                 if problem not in fields['problems']:

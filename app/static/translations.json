@@ -804,7 +804,6 @@
   "Other wording": "Otra redacción",
   "preferred in the glossary": "preferida en el glosario",
   "forbidden in the glossary": "prohibida en el glosario",
-  "kept": "se conserva",
   "consistency": "consistencia",
   "Nothing to fix for the chosen groups in {0} / {1}.": "No hay nada para corregir de los grupos elegidos en {0} / {1}.",
   "{0} strings use a translation you chose to replace.": "{0} cadenas usan una traducción que elegiste reemplazar.",
@@ -817,5 +816,9 @@
   "Automatic replacement. Check the agreement of the words around it before approving.": "Reemplazo automático. Revisá la concordancia de las palabras que lo rodean antes de aprobar.",
   "observations.json is unreadable or was written for another session or download, and was ignored.": "observations.json no se puede leer o fue escrito para otra sesión o descarga, y se ignoró.",
   "Nothing to review for the chosen groups: they no longer match the download, or every string is marked as not a problem. Check consistency again.": "No hay nada para revisar de los grupos elegidos: ya no coinciden con la descarga, o todas las cadenas están marcadas como «no es un problema». Revisá la consistencia de nuevo.",
-  "The glossary could not be updated with the chosen terms. Add them in Configure glossary.": "No se pudo actualizar el glosario con los términos elegidos. Agregalos en Configurar glosario."
+  "The glossary could not be updated with the chosen terms. Add them in Configure glossary.": "No se pudo actualizar el glosario con los términos elegidos. Agregalos en Configurar glosario.",
+  "Kept": "Se conserva",
+  "Replaced": "Se reemplaza",
+  "Left as it is": "Queda como está",
+  "Replace “{0}” with": "Reemplazar «{0}» por"
 }

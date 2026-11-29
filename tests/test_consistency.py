@@ -127,9 +127,11 @@ class DiscoveredTermTests(unittest.TestCase):
 
 class SubstituteTests(unittest.TestCase):
     CASES = [
-        ('Le Délégué et le délégué', 'délégué', 'représentant', 'Le Représentant et le représentant'),
+        ('Le Délégué et le délégué', 'délégué', 'représentant', 'Le représentant et le représentant'),
+        ('Délégué présent. Délégué absent\nDélégué ?', 'délégué', 'représentant', 'Représentant présent. Représentant absent\nReprésentant ?'),
+        ('Record Mondial battu', 'mondial', 'du monde', 'Record du monde battu'),
         ('Une déléguée', 'délégué', 'représentant', 'Une déléguée'),
-        ('Le Représentant arrive', 'représentant', 'délégué', 'Le Délégué arrive'),
+        ('Le Représentant arrive', 'représentant', 'délégué', 'Le délégué arrive'),
         ('le représentant de la wca', 'wca', 'WCA', 'le représentant de la WCA'),
         ("<a title='délégué'>délégué</a> %{délégué}", 'délégué', 'représentant', "<a title='délégué'>représentant</a> %{délégué}"),
         ('Die Wettkämpfer und Wettkämpferinnen', 'Wettkämpfer', 'Teilnehmer', 'Die Teilnehmer und Wettkämpferinnen'),
@@ -217,6 +219,14 @@ class ProblemTests(unittest.TestCase):
         self.assertEqual((found, unknown), ({}, 10))
         self.assertEqual(problems(self.found, {'id': term}), {'problems': {}, 'applied': [], 'unknown': 1})
         self.assertEqual(self.run_choices({'id': term, 'keep': 'Teil\tnehmer', 'replace': ['Wettkämpfer']}), ({}, 1))
+
+    def test_a_replaced_rendering_can_get_its_own_wording_instead_of_the_kept_translation(self):
+        english, target, keys = catalogs(('r1', 'World record', 'Record Mondial'), ('r2', 'Records of the world', 'Records du monde'), ('r3', 'A world champion', 'Un champion mondial'))
+        term = {'source': ['world'], 'preferred': ['monde', 'mondial'], 'forbidden': []}
+        found = groups(english, target, [], chosen=[term])['groups']
+        result = problems(found, [{'id': found[0]['id'], 'keep': 'monde', 'replace': ['mondial'], 'with': {'mondial': 'du monde', 'junk': 5}}])
+        self.assertEqual({key: (fields['problems'][0]['detail'], fields.get('fix')) for key, fields in result['problems'].items()},
+                         {keys['r1']: ('mondial → du monde', ['Record du monde']), keys['r3']: ('mondial → du monde', ['Un champion du monde'])})
 
     def test_the_preferred_rendering_of_a_glossary_term_is_never_replaced(self):
         found, unknown = self.run_choices({'id': self.ids['competitor'], 'keep': 'Person', 'replace': ['Teilnehmer']})

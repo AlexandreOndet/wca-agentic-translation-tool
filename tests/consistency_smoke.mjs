@@ -22,10 +22,13 @@ try{
  await wait("!document.getElementById('consistency-apply').disabled");
  assert(await evaluate("JSON.stringify(consistencyRequest())===JSON.stringify([{id:consistency.groups.find(group=>group.source==='Save').id,keep:'Guardar',replace:['Salvar']}])"),'The most used translation is kept by default and the other one is replaced');
  await evaluate("{const field=document.querySelector('.consistency-keep select');field.value='Salvar';field.dispatchEvent(new Event('change'));}");
- await wait("consistencyRequest().length===0");
+ await wait("JSON.stringify(consistencyRequest().map(choice=>[choice.keep,choice.replace]))===JSON.stringify([['Salvar',['Guardar']]])");
+ assert(await evaluate("document.querySelector('.consistency-row.kept span').textContent==='Salvar' && document.querySelector('.consistency-row.replaced span').textContent==='Guardar'"),'Changing the kept translation marks the other one as replaced, with a colour state on each row');
+ await evaluate("document.querySelector('.consistency-row.replaced input').click()");
+ await wait("consistencyRequest().length===0 && document.querySelector('.consistency-row.left')");
  await evaluate("{const field=document.querySelector('.consistency-keep select');field.value='Guardar';field.dispatchEvent(new Event('change'));}");
- await evaluate("[...document.querySelectorAll('.consistency-row input')].find(input=>!input.disabled).click()");
- await wait("consistencyRequest().length===1");
+ await wait("JSON.stringify(consistencyRequest().map(choice=>[choice.keep,choice.replace]))===JSON.stringify([['Guardar',['Salvar']]])");
+ assert(await evaluate("replacedText('Record Mondial. Mondial <b>mondial</b>','mondial','du monde')==='Record du monde. Du monde <b>du monde</b>'"),'The preview replaces whole words and passes a capital on only at the start of a sentence');
  await click('consistency-apply');
  await wait("!syncing && state.workspace.mode==='consistency' && state.workspace.candidate_count===1 && !document.getElementById('consistency-dialog').open");
  await click('fix-proposals');
