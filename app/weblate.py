@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 
 import polib
 
-from core import ReviewError
+from core import ReviewError, key
+from fixes import CHECKS
 from configuration import checked_token, env_value
 from languages import language_code
 
@@ -156,7 +157,7 @@ class Client:
             return total, total - translated
 
         total, pending = counts(overall)
-        supported_pending = 0
+        supported_pending, failing = 0, {}
         for component in ('locales', 'regulations', 'payload'):
             try:
                 item = json.loads(self.get(f'/api/translations/wca/{component}/{code}/'))
@@ -166,8 +167,9 @@ class Client:
                 # Do not attribute pending counts without statistics for every component.
                 return {'language': code, 'total': total, 'pending': pending, 'outside_supported': None}
             supported_pending += counts(item)[1]
+            failing[component] = item['failing_checks'] if type(item.get('failing_checks')) is int else None
         return {'language': code, 'total': total, 'pending': pending,
-                'outside_supported': max(0, pending - supported_pending)}
+                'outside_supported': max(0, pending - supported_pending), 'failing_checks': failing}
 
     def metadata(self, language):
         try:
@@ -180,10 +182,11 @@ class Client:
         except (ValueError, TypeError):
             raise ReviewError('Weblate returned invalid translation metadata.') from None
 
-    def units(self, language='en'):
+    def units(self, language='en', query=''):
         # The source may be read-only and disallow file export.
         # This route uses current source units, including keys still missing in es_419.
-        path = f'/api/translations/wca/{self.component}/{language}/units/?page_size=500'
+        # `query` is a Weblate search such as 'has:check'. A search may match nothing, so only the unfiltered list must be nonempty.
+        path = f'/api/translations/wca/{self.component}/{language}/units/?page_size=500' + ('&q=' + urllib.parse.quote(query) if query else '')
         seen = set()
         entries = []
         while path:
@@ -193,7 +196,8 @@ class Client:
             try:
                 page = json.loads(self.get(path))
                 entries.extend(page['results'])
-                self.notify(2, f"Downloading units {language}: {len(entries)} / {page.get('count', '?')}")
+                if not query:
+                    self.notify(2, f"Downloading units {language}: {len(entries)} / {page.get('count', '?')}")
                 next_url = page.get('next')
             except ReviewError:
                 raise
@@ -202,9 +206,35 @@ class Client:
             if next_url and (not isinstance(next_url, str) or not next_url.startswith(BASE + '/api/')):
                 raise ReviewError('Weblate returned a pagination URL outside the allowed server.')
             path = next_url[len(BASE):] if next_url else None
-        if not entries:
+        if not entries and not query:
             raise ReviewError('The API returned no translation units.')
         return entries
+
+    def failing_checks(self):
+        """Strings of the selected translation that fail a Weblate check, by entry key: {'checks': [check ids], 'web_url': link to the string in Weblate or None, 'target': translated forms}."""
+        found = {}
+        self.notify(5, 'Reading failing checks from Weblate')
+        for unit in self.units(self.language, 'has:check'):
+            source, target, url = unit.get('source'), unit.get('target'), unit.get('web_url')
+            if not isinstance(source, list) or not 1 <= len(source) <= 2 or not isinstance(target, list) or not all(isinstance(value, str) for value in source + target):
+                raise ReviewError('Weblate returned invalid translation units.')
+            entry = polib.POEntry(msgctxt=unit.get('context') or None, msgid=source[0], msgid_plural=source[1] if len(source) == 2 else '')
+            found[unit.get('id')] = (key(entry), {'checks': [], 'target': target, 'web_url': url if isinstance(url, str) and url.startswith(BASE + '/') else None})
+        # Weblate does not say which checks fail on a unit, so every known check is searched on its own. A unit that fails only checks missing from CHECKS is reported as 'other'.
+        codes = [code for code in CHECKS if code != 'other'] if found else []
+        for number, code in enumerate(codes, 1):
+            self.notify(5, f'Reading failing checks from Weblate: {number} / {len(codes)}')
+            try:
+                matches = self.units(self.language, 'check:' + code)
+            except WeblateHTTPError as exc:
+                # A Weblate version that does not know a check may refuse the search for it. Skipping that check keeps the session usable for every other check.
+                if exc.code not in (400, 404):
+                    raise
+                continue
+            for unit in matches:
+                if unit.get('id') in found:
+                    found[unit['id']][1]['checks'].append(code)
+        return {entry_key: dict(record, checks=record['checks'] or ['other']) for entry_key, record in found.values()}
 
     def english_from_units(self):
         entries = self.units()

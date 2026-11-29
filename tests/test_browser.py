@@ -66,6 +66,9 @@ class BrowserTests(unittest.TestCase):
     def test_completion_reminder_lifecycle(self):
         self.run_browser('next_step')
 
+    def test_weblate_checks_workflow(self):
+        self.run_browser('checks')
+
     def run_browser(self, workspace_mode):
         chrome=shutil.which('google-chrome') or shutil.which('chromium')
         node=shutil.which('node')
@@ -81,7 +84,7 @@ class BrowserTests(unittest.TestCase):
             auth=None
             provider=None
             provider_thread=None
-            connections=Connections(root/'.env',demo=workspace_mode in ('demo','i18n','recovery','glossary'))
+            connections=Connections(root/'.env',demo=workspace_mode in ('demo','i18n','recovery','glossary','checks'))
             if workspace_mode in ('automatic','argos'):
                 native='fr:\n  stable: Déjà traduit\n  greeting: ""\n  count:\n    one: ""\n    many: ""\n    other: ""\n'
                 units=[{'context':'stable','source':['Already translated'],'target':['Déjà traduit']},{'context':'greeting','source':['Hello, %{name}'],'target':['']},{'context':'count','source':['One cube','%{count} cubes'],'target':['','','']}]
@@ -135,7 +138,7 @@ class BrowserTests(unittest.TestCase):
                     auth.status.return_value={'active':'browser-account','accounts':[{'id':'browser-account','email':'test@example.org','connected':False,'can_translate':False}],'error':None}
                 auth.disconnect.side_effect=disconnect
                 fake_translator=Mock();fake_translator.models.return_value=[{'id':'test-model','name':'Test model'}]
-            elif workspace_mode in ('demo','i18n','recovery','glossary'):
+            elif workspace_mode in ('demo','i18n','recovery','glossary','checks'):
                 controller=Workspace(root/'data',DemoClient())
                 if workspace_mode == 'glossary':
                     from glossary_store import GlossaryStore
@@ -200,7 +203,7 @@ class BrowserTests(unittest.TestCase):
                     time.sleep(.1)
                 self.assertTrue(port_file.exists(),'Chrome did not open DevTools')
                 debug_port=int(port_file.read_text().splitlines()[0])
-                result=subprocess.run([node,str(Path(__file__).with_name(f'{workspace_mode}_smoke.mjs' if workspace_mode in {'glossary','recovery','reference','i18n','oauth','automatic','demo','next_step','argos'} else 'workspace_smoke.mjs' if workspace_mode else 'browser_smoke.mjs')),f'http://127.0.0.1:{server.server_port}',f'http://127.0.0.1:{debug_port}', provider.url if workspace_mode=='argos' else workspace_mode if workspace_mode in ('locales', 'payload') else 'regulations'],text=True,capture_output=True,timeout=50)
+                result=subprocess.run([node,str(Path(__file__).with_name(f'{workspace_mode}_smoke.mjs' if workspace_mode in {'glossary','recovery','reference','i18n','oauth','automatic','demo','next_step','argos','checks'} else 'workspace_smoke.mjs' if workspace_mode else 'browser_smoke.mjs')),f'http://127.0.0.1:{server.server_port}',f'http://127.0.0.1:{debug_port}', provider.url if workspace_mode=='argos' else workspace_mode if workspace_mode in ('locales', 'payload') else 'regulations'],text=True,capture_output=True,timeout=50)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 print(result.stdout.strip())
                 if workspace_mode=='demo':

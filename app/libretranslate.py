@@ -257,6 +257,9 @@ def libretranslate_endpoint(connections):
 
 
 class LibreTranslateTranslator:
+    # generate_proposals() refuses a machine_only translator in a session that fixes existing translations: this provider translates each string from English again, so it cannot make a small repair.
+    machine_only = True
+
     def __init__(self, endpoint, engine=None):
         self.endpoint = endpoint
         self.engine = engine

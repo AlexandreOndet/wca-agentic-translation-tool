@@ -480,9 +480,9 @@ class ClientTests(unittest.TestCase):
 
     def test_project_status_includes_payload_pending_in_supported_components(self):
         self.client.get=Mock(side_effect=[json.dumps([{'code':'es_419','total':3588,'translated':3085}]),
-                                          json.dumps({'total':2259,'translated':2259}),json.dumps({'total':826,'translated':826}),json.dumps({'total':503,'translated':0})])
+                                          json.dumps({'total':2259,'translated':2259,'failing_checks':82}),json.dumps({'total':826,'translated':826}),json.dumps({'total':503,'translated':0})])
         result=self.client.project_status('es-419')
-        self.assertEqual(result,{'language':'es_419','total':3588,'pending':503,'outside_supported':0})
+        self.assertEqual(result,{'language':'es_419','total':3588,'pending':503,'outside_supported':0,'failing_checks':{'locales':82,'regulations':None,'payload':None}})
         self.assertTrue(any('/payload/' in call.args[0] for call in self.client.get.call_args_list))
 
     def test_project_status_subtracts_pending_in_supported_components(self):

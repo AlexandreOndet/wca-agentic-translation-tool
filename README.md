@@ -56,6 +56,8 @@ Generation requires an explicit interface action and never approves translations
 
 Requests contain temporary short IDs, requested keys, context, glossary and up to eight related corpus examples (6,000 characters maximum). The full glossary is included up to approximately 2,000 tokens; larger glossaries are filtered to relevant and essential WCA terms. Explicit grammatical variants live in `app/glossary.py`, for both context and validation; no translations or variants are inferred for other languages. Generation uses the Responses API with `store: false`, streaming and structured JSON output, under the connected account’s limits. The character counter measures received JSON, not request size.
 
+**Fix Weblate checks** creates a fix session: its entries are translated strings that fail a Weblate check, instead of strings to translate. Each work entry lists its `problems` (check id, name and description), the `web_url` of the string in Weblate and, when one exists, a `fix`. A string gets a `fix` only when every check it is queued for has a deterministic repair. For the checks it can repair, `app/fixes.py` applies the same test as Weblate for the language, and offers a repair only when the result is certain for that language. Checks marked **Not a problem** are kept in `exemptions.json` in the data folder, tied to component, language, string, check and translated text. A mark keeps the existing translation and exports nothing. The string is not queued again for that check until that text changes or a later accept or edit of the entry withdraws the mark.
+
 Drafts save after 500 ms without typing and require approval before export. Language codes and aliases are preserved. For Locales, Babel/CLDR, native YAML and API data identify `zero`, `one`, `two`, `few`, `many`, `other`; ambiguous plural schemes block import. Editors support automatic direction for RTL languages.
 
 If another tab changes progress while you have an unsaved draft, **Reload progress** lets you compare both versions. You can cancel, load the saved version, or explicitly save your local text as a pending draft. If the active session changed, copy the local text before loading that session; the application does not move drafts between sessions.
@@ -76,11 +78,11 @@ Language codes use hyphens in download filenames. Locales preserves plural forms
 
 These are files for **merging approved changes**, not replacing complete repository files. Upload instructions belong in the [user guide](USER_GUIDE.md). Weblate documents [import methods and permissions](https://docs.weblate.org/en/latest/user/files.html#uploading-translations).
 
-Heuristic checks for placeholders, links, tags and terminology can be dismissed individually. Dismissals are tied to a check, form and reference/text fingerprint, invalidate when text changes, and are recorded with timestamps in decisions and export summaries. There is no global bypass. Conflicts, empty text, invalid plural counts, invalid characters and structural errors require correction. Technical checks do not guarantee linguistic quality.
+Heuristic checks for placeholders, links, tags and terminology can be dismissed individually. Dismissals are tied to a check, form and reference/text fingerprint, invalidate when text changes, and are recorded with timestamps in decisions and export summaries. There is no global bypass. Accepting the automatic fixes of one Weblate check together is a single confirmed reviewer action. It covers only strings whose single problem is that check and that have no other reason for review, and each decision records `bulk` and `bulk_at`. Conflicts, empty text, invalid plural counts, invalid characters and structural errors require correction. Technical checks do not guarantee linguistic quality.
 
 ## Network and access
 
-Weblate receives GET requests only. Its token retains the account’s permissions and is never sent to ChatGPT. A Locales base can be reconstructed from accessible units when native download is unavailable; a warning explains that original comments and other data are absent. Regulations can reconstruct its English reference from source units while downloading the target PO natively.
+Weblate receives GET requests only. A fix session adds one unit search for the strings with failing checks and, when any string fails, one more per known Weblate check; dismissing a check in Weblate stays a manual step, helped by the list of marked strings and their links. Its token retains the account’s permissions and is never sent to ChatGPT. A Locales base can be reconstructed from accessible units when native download is unavailable; a warning explains that original comments and other data are absent. Regulations can reconstruct its English reference from source units while downloading the target PO natively.
 
 401/403 errors require checking access; 429 requires waiting. Retries are bounded and respect `Retry-After`. If remote references change during download, the entire download is retried once. A second change fails without replacing the previous session. The server checks Host and origin, allows the OAuth return navigation and blocks external API requests. Language/model catalog requests do not block local review decisions. Project-wide counts can include unsupported or private components.
 
@@ -97,7 +99,7 @@ Test downloads have `DEMO_` or `SIMULATION_` prefixes and must never be uploaded
 
 ## External-agent workflow
 
-The optional manual workflow produces only `proposals.json`; the agent must not change bases or approve entries. Follow the selected session’s `PROMPT.txt` and `AGENTS.md`.
+The optional manual workflow produces only `proposals.json`; the agent must not change bases or approve entries. In a fix session the agent changes only what resolves each entry's `problems` and uses `fix` when present. Follow the selected session’s `PROMPT.txt` and `AGENTS.md`.
 
 ```json
 {"version":1,"session_id":"ID","base_sha256":"HASH","entries":[{"key":"EXACT_KEY","target":["One string per form"],"note":"Reason or uncertainty"}]}
