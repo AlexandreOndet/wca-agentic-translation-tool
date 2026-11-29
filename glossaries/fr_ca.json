@@ -34,10 +34,12 @@
     },
     {
       "source": [
-        "3x3x3 Fewest Moves"
+        "3x3x3 Fewest Moves",
+        "Fewest Moves"
       ],
       "preferred": [
-        "3x3x3 résolution optimisée"
+        "3x3x3 résolution optimisée",
+        "résolution optimisée"
       ],
       "forbidden": [],
       "note": "Locales: events->333fm; Regulations: 1f."
@@ -262,6 +264,20 @@
     },
     {
       "source": [
+        "chat"
+      ],
+      "preferred": [
+        "clavardage",
+        "clavarder"
+      ],
+      "forbidden": [
+        "chat",
+        "tchat"
+      ],
+      "note": "Usage fr-CA."
+    },
+    {
+      "source": [
         "Clock"
       ],
       "preferred": [
@@ -350,6 +366,21 @@
     },
     {
       "source": [
+        "cookie",
+        "cookies"
+      ],
+      "preferred": [
+        "témoin",
+        "témoins"
+      ],
+      "forbidden": [
+        "cookie",
+        "cookies"
+      ],
+      "note": "Usage fr-CA : « témoins » ou « témoins de connexion »."
+    },
+    {
+      "source": [
         "corner piece",
         "corner pieces"
       ],
@@ -359,6 +390,21 @@
       ],
       "forbidden": [],
       "note": "Choix de relecture. Le Règlement (5d2) dit « pièce d'angle »."
+    },
+    {
+      "source": [
+        "credit card",
+        "credit cards"
+      ],
+      "preferred": [
+        "carte de crédit",
+        "cartes de crédit"
+      ],
+      "forbidden": [
+        "carte bancaire",
+        "cartes bancaires"
+      ],
+      "note": "Choix de relecture : terme usuel en français canadien, fidèle à l'anglais. Locales fr dit parfois « carte bancaire »."
     },
     {
       "source": [
@@ -824,16 +870,20 @@
         "newcomer",
         "newcomers",
         "first-timer",
-        "first-timers"
+        "first-timers",
+        "first timer",
+        "first timers"
       ],
       "preferred": [
         "nouveau venu",
         "nouveaux venus",
         "nouvelle venue",
-        "nouvelles venues"
+        "nouvelles venues",
+        "première participation",
+        "premières participations"
       ],
       "forbidden": [],
-      "note": "Locales"
+      "note": "Locales. « as a first timer » → « pour une première participation »."
     },
     {
       "source": [
@@ -1410,10 +1460,20 @@
       "preferred": [
         "résolution",
         "résolutions",
-        "résoudre"
+        "résoudre",
+        "résous",
+        "résout",
+        "résolvons",
+        "résolvez",
+        "résolvent",
+        "résolvant",
+        "résolu",
+        "résolue",
+        "résolus",
+        "résolues"
       ],
       "forbidden": [],
-      "note": "Locales traduit parfois « Solves » par « Essais »."
+      "note": "Locales traduit parfois « Solves » par « Essais ». Les formes conjuguées de « résoudre » sont acceptées."
     },
     {
       "source": [
@@ -1446,6 +1506,33 @@
       ],
       "forbidden": [],
       "note": "Regulations: 7f1b."
+    },
+    {
+      "source": [
+        "sponsor",
+        "sponsors"
+      ],
+      "preferred": [
+        "commanditaire",
+        "commanditaires"
+      ],
+      "forbidden": [
+        "sponsor",
+        "sponsors"
+      ],
+      "note": "Usage fr-CA."
+    },
+    {
+      "source": [
+        "sponsorship",
+        "sponsorships"
+      ],
+      "preferred": [
+        "commandite",
+        "commandites"
+      ],
+      "forbidden": [],
+      "note": "Usage fr-CA."
     },
     {
       "source": [
@@ -1551,6 +1638,18 @@
       ],
       "forbidden": [],
       "note": "Locales"
+    },
+    {
+      "source": [
+        "twisty puzzle",
+        "twisty puzzles"
+      ],
+      "preferred": [
+        "casse-tête rotatif",
+        "casse-têtes rotatifs"
+      ],
+      "forbidden": [],
+      "note": "Choix de relecture."
     },
     {
       "source": [
@@ -1870,10 +1969,12 @@
     },
     {
       "source": [
-        "WCA Sports Organization Team"
+        "WCA Sports Organization Team",
+        "Sports Organization Team"
       ],
       "preferred": [
-        "Équipe de reconnaissance en tant que Sport de la WCA"
+        "Équipe de reconnaissance en tant que Sport de la WCA",
+        "Équipe de reconnaissance en tant que Sport"
       ],
       "forbidden": [],
       "note": "Locales: page->teams_committees_councils->groups_name->wsot. La description dit « équipe de l'organisation sportive »."
@@ -2000,7 +2101,7 @@
         "coureuses"
       ],
       "forbidden": [],
-      "note": "Bénévole qui transporte les casse-têtes et feuilles de score entre les compétiteurs et les juges."
+      "note": "Bénévole qui transporte les casse-têtes et feuilles de temps entre les compétiteurs et les juges."
     }
   ]
 }

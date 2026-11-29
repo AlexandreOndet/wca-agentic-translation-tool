@@ -34,10 +34,12 @@
     },
     {
       "source": [
-        "3x3x3 Fewest Moves"
+        "3x3x3 Fewest Moves",
+        "Fewest Moves"
       ],
       "preferred": [
-        "3x3x3 résolution optimisée"
+        "3x3x3 résolution optimisée",
+        "résolution optimisée"
       ],
       "forbidden": [],
       "note": "Locales: events->333fm; Regulations: 1f."
@@ -814,16 +816,20 @@
         "newcomer",
         "newcomers",
         "first-timer",
-        "first-timers"
+        "first-timers",
+        "first timer",
+        "first timers"
       ],
       "preferred": [
         "nouveau venu",
         "nouveaux venus",
         "nouvelle venue",
-        "nouvelles venues"
+        "nouvelles venues",
+        "première participation",
+        "premières participations"
       ],
       "forbidden": [],
-      "note": "Locales"
+      "note": "Locales. « as a first timer » → « pour une première participation »."
     },
     {
       "source": [
@@ -1391,10 +1397,20 @@
       "preferred": [
         "résolution",
         "résolutions",
-        "résoudre"
+        "résoudre",
+        "résous",
+        "résout",
+        "résolvons",
+        "résolvez",
+        "résolvent",
+        "résolvant",
+        "résolu",
+        "résolue",
+        "résolus",
+        "résolues"
       ],
       "forbidden": [],
-      "note": "Locales traduit parfois « Solves » par « Essais »."
+      "note": "Locales traduit parfois « Solves » par « Essais ». Les formes conjuguées de « résoudre » sont acceptées."
     },
     {
       "source": [
@@ -1532,6 +1548,18 @@
       ],
       "forbidden": [],
       "note": "Locales"
+    },
+    {
+      "source": [
+        "twisty puzzle",
+        "twisty puzzles"
+      ],
+      "preferred": [
+        "casse-tête rotatif",
+        "casse-têtes rotatifs"
+      ],
+      "forbidden": [],
+      "note": "Choix de relecture."
     },
     {
       "source": [
@@ -1828,10 +1856,12 @@
     },
     {
       "source": [
-        "WCA Sports Organization Team"
+        "WCA Sports Organization Team",
+        "Sports Organization Team"
       ],
       "preferred": [
-        "Équipe de reconnaissance en tant que Sport de la WCA"
+        "Équipe de reconnaissance en tant que Sport de la WCA",
+        "Équipe de reconnaissance en tant que Sport"
       ],
       "forbidden": [],
       "note": "Locales: page->teams_committees_councils->groups_name->wsot. La description dit « équipe de l'organisation sportive »."
