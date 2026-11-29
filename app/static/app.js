@@ -274,7 +274,7 @@ function renderEntry() {
   if (e.web_url) { const link = textNode('a', t("Open this string in Weblate ↗")); link.href = e.web_url; link.target = '_blank'; link.rel = 'noopener'; $('entry-problems').append(link); }
   if (e.not_problem) $('entry-problems').append(textNode('p', t("Marked as not a problem. Its translation is kept. Dismiss the check in Weblate to clear it there."), 'legend'));
   $('not-problem').hidden = !problems.length;
-  $('not-problem').textContent = e.not_problem ? t("Undo “Not a problem”") : t("Not a problem");
+  $('not-problem').replaceChildren((e.not_problem ? t("Undo “Not a problem”") : t("Not a problem")) + ' ', textNode('kbd', 'N'));
   $('source').replaceChildren();
   const previous = e.previous_source && JSON.stringify(e.previous_source) !== JSON.stringify(e.source) ? e.previous_source : null;
   if (previous) $('source').append(textNode('p',t("Changes since the previous English."),'legend'));
@@ -516,7 +516,8 @@ async function useReference() {
   await startEditing();
 }
 $('use-reference').onclick=()=>act(useReference);
-$('not-problem').onclick=()=>act(async()=>{await flush();const e=current();if(!e?.problems?.length)return;editing=false;await mutate('/api/not-problem',{key:e.key,marked:!e.not_problem});});
+async function notProblem() {await flush();const e=current();if(!e?.problems?.length)return;editing=false;await mutate('/api/not-problem',{key:e.key,marked:!e.not_problem});}
+$('not-problem').onclick=()=>act(notProblem);
 $('accept-fixes').onclick=()=>act(async()=>{
   await flush();
   const code=filterCheck(), entries=code?pendingFixes(code):[];
@@ -594,7 +595,7 @@ document.addEventListener('keydown',event=>{
   // remain active there; suspend them while typing or selecting values.
   if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)||event.target.isContentEditable)return;
   const key=event.key.toLowerCase();
-  const actions={arrowleft:()=>navigate(-1),arrowright:()=>navigate(1),a:()=>decide('accepted'),r:()=>decide('rejected'),u:useReference,e:startEditing};
+  const actions={arrowleft:()=>navigate(-1),arrowright:()=>navigate(1),a:()=>decide('accepted'),r:()=>decide('rejected'),u:useReference,e:startEditing,n:notProblem};
   if(actions[key]){event.preventDefault();act(actions[key]);}
 });
 window.addEventListener('beforeunload',event=>{if(dirty||saving||exportDrafts.size){event.preventDefault();event.returnValue='';}});

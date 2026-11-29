@@ -36,7 +36,7 @@ try{
  await click('not-problem');
  await wait("state.counts.rejected===1 && saving===0 && current().not_problem && !document.getElementById('dismiss-list').hidden");
  assert(await evaluate("document.querySelectorAll('#dismiss-items p').length===1 && document.querySelectorAll('#dismiss-items a').length===0"),'The demo lists the string without a Weblate link');
- await click('not-problem');
+ await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'n',bubbles:true}))");
  await wait("state.counts.pending===1 && saving===0 && !current().not_problem && document.getElementById('dismiss-list').hidden");
  await click('ui-es');await wait("uiLanguage==='es'");
  assert(await evaluate("!document.getElementById('entry-problems').textContent.includes('Unchanged translation') && document.getElementById('not-problem').textContent!=='Not a problem'"),'Check names and actions follow the interface language');

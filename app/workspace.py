@@ -492,13 +492,16 @@ When finished, tell me: “Return to the interface, click Load proposals and rev
         self.review.decide(entry_key, {'status': 'rejected' if marked else 'pending'}, revision)
 
     def decide(self, entry_key, decision, revision):
-        """Record a review decision. Any decision other than a rejection withdraws the "not a problem" marks of the entry, because the reviewer is now changing its translation."""
+        """Record a review decision on an entry. Approving a text equal to the existing translation says that the translation is right, so that decision marks the problems of the entry as not a problem, exactly as not_problem() does. A decision that changes the text, or that leaves the entry pending, withdraws those marks. A rejection leaves the marks as they are."""
         self.review.decide(entry_key, decision, revision)
         item = next((entry for entry in self.work['entries'] if entry['key'] == entry_key and entry.get('problems')), None)
-        if item and decision['status'] != 'rejected':
-            marks, exempt = self.marks(item), self.exemptions.records()
-            if any(mark_fingerprint(mark) in exempt for mark in marks):
-                self.exemptions.mark(marks, False)
+        if not item or decision['status'] == 'rejected':
+            return
+        unchanged = decision['status'] != 'pending' and self.review.chosen(entry_key, self.review.document['decisions'][entry_key]) == item['original']
+        marks, exempt = self.marks(item), self.exemptions.records()
+        marked = [mark_fingerprint(mark) in exempt for mark in marks]
+        if unchanged and not all(marked) or not unchanged and any(marked):
+            self.exemptions.mark(marks, unchanged)
 
     def accept_fixes(self, code, revision):
         """Accept every pending automatic fix for one problem code. The reviewer confirms the whole group with one action."""
@@ -546,7 +549,7 @@ When finished, tell me: “Return to the interface, click Load proposals and rev
             exempt, unreadable = {}, [str(exc)]
         for entry in state['entries']:
             item = work_entries.get(entry['key'], {})
-            entry.update({'problems': item.get('problems', []), 'fix': item.get('fix'), 'web_url': item.get('web_url'), 'not_problem': bool(item.get('problems')) and entry['decision']['status'] == 'rejected' and all(mark_fingerprint(mark) in exempt for mark in self.marks(item)), 'note': notes.get(entry['key'], ''), 'reasons': item.get('reasons', []), 'previous_source': item.get('previous_source'), 'previous_translation': item.get('previous_translation'), 'plural_forms': item.get('plural_forms', []), 'simulation_reference': item.get('simulation_reference'), 'reference': item.get('reference'), 'reference_flags': item.get('reference_flags', [])})
+            entry.update({'problems': item.get('problems', []), 'fix': item.get('fix'), 'web_url': item.get('web_url'), 'not_problem': bool(item.get('problems')) and (entry['decision']['status'] == 'rejected' or self.review.chosen(entry['key'], entry['decision']) == entry['original']) and all(mark_fingerprint(mark) in exempt for mark in self.marks(item)), 'note': notes.get(entry['key'], ''), 'reasons': item.get('reasons', []), 'previous_source': item.get('previous_source'), 'previous_translation': item.get('previous_translation'), 'plural_forms': item.get('plural_forms', []), 'simulation_reference': item.get('simulation_reference'), 'reference': item.get('reference'), 'reference_flags': item.get('reference_flags', [])})
         generation_path = self.directory(self.active_id) / 'generation.json' if self.active_id else None
         ai_completed = len(read_json(generation_path).get('entries', {})) if generation_path and generation_path.exists() else 0
         state['workspace'] = {'created_at': self.manifest.get('created_at') if self.manifest else None, 'language': self.manifest.get('language', 'es_419') if self.manifest else 'es_419', 'language_name': self.work.get('language_name', 'es_419') if self.work else 'Latin American Spanish', 'component': self.manifest.get('component', 'regulations') if self.manifest else None, 'output_format': {'locales': 'yml', 'payload': 'json'}.get(self.manifest.get('component') if self.manifest else None, 'po'), 'active_id': self.active_id, 'revision': self.generation, 'sessions': sessions, 'simulation': bool(getattr(self.client, 'is_simulation', False) is True or (self.manifest and self.manifest.get('simulation'))), 'ai_completed': ai_completed, 'glossary_count': len(self.work.get('glossary', [])) if self.work else 0, 'reference': self.work.get('reference') if self.work else None, 'candidate_count': len(work_entries), 'fix_count': sum(1 for item in work_entries.values() if item.get('fix')), 'reference_count': sum(1 for item in work_entries.values() if item.get('reference')), 'ready': ready, 'demo': bool(getattr(self.client, 'is_demo', False) is True or (self.manifest and self.manifest.get('demo'))), 'token_configured': False if getattr(self.client, 'is_demo', False) is True else bool(self.client.token()) if isinstance(self.client, Client) else bool(load_token(self.client.env_path)), 'warnings': self.manifest.get('warnings', []) if self.manifest else [], 'prompt': self.prompt_text(self.directory(self.active_id), self.work) if self.active_id else '', 'folder': str(self.directory(self.active_id)) if self.active_id else None}
