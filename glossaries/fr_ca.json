@@ -34,10 +34,12 @@
     },
     {
       "source": [
-        "3x3x3 Fewest Moves"
+        "3x3x3 Fewest Moves",
+        "Fewest Moves"
       ],
       "preferred": [
-        "3x3x3 résolution optimisée"
+        "3x3x3 résolution optimisée",
+        "résolution optimisée"
       ],
       "forbidden": [],
       "note": "Locales: events->333fm; Regulations: 1f."
@@ -67,7 +69,7 @@
         "4x4x4 Blindfolded"
       ],
       "preferred": [
-        "Cube 4x4x4 à l'aveugle"
+        "4x4x4 à l'aveugle"
       ],
       "forbidden": [],
       "note": "Locales: events->444bf. Incohérent avec « 3x3x3 à l'aveugle » (sans « Cube »)."
@@ -87,7 +89,7 @@
         "5x5x5 Blindfolded"
       ],
       "preferred": [
-        "Cube 5x5x5 à l'aveugle"
+        "5x5x5 à l'aveugle"
       ],
       "forbidden": [],
       "note": "Locales: events->555bf. Même incohérence que 4x4x4."
@@ -150,11 +152,11 @@
         "attempts"
       ],
       "preferred": [
-        "essai",
-        "essais"
+        "tentative",
+        "tentatives"
       ],
       "forbidden": [],
-      "note": "Regulations: toujours « essai ». Locales utilise parfois « tentative »."
+      "note": "Remplace « essai »."
     },
     {
       "source": [
@@ -262,6 +264,20 @@
     },
     {
       "source": [
+        "chat"
+      ],
+      "preferred": [
+        "clavardage",
+        "clavarder"
+      ],
+      "forbidden": [
+        "chat",
+        "tchat"
+      ],
+      "note": "Usage fr-CA."
+    },
+    {
+      "source": [
         "Clock"
       ],
       "preferred": [
@@ -309,7 +325,9 @@
       ],
       "preferred": [
         "compétiteur",
-        "compétiteurs"
+        "compétiteurs",
+        "compétitrice",
+        "compétitrices"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -348,6 +366,21 @@
     },
     {
       "source": [
+        "cookie",
+        "cookies"
+      ],
+      "preferred": [
+        "témoin",
+        "témoins"
+      ],
+      "forbidden": [
+        "cookie",
+        "cookies"
+      ],
+      "note": "Usage fr-CA : « témoins » ou « témoins de connexion »."
+    },
+    {
+      "source": [
         "corner piece",
         "corner pieces"
       ],
@@ -357,6 +390,34 @@
       ],
       "forbidden": [],
       "note": "Choix de relecture. Le Règlement (5d2) dit « pièce d'angle »."
+    },
+    {
+      "source": [
+        "credit card",
+        "credit cards"
+      ],
+      "preferred": [
+        "carte de crédit",
+        "cartes de crédit"
+      ],
+      "forbidden": [
+        "carte bancaire",
+        "cartes bancaires"
+      ],
+      "note": "Choix de relecture : terme usuel en français canadien, fidèle à l'anglais. Locales fr dit parfois « carte bancaire »."
+    },
+    {
+      "source": [
+        "cubing"
+      ],
+      "preferred": [
+        "cube",
+        "monde du cube"
+      ],
+      "forbidden": [
+        "cubing"
+      ],
+      "note": "« cubing » ne se dit pas en français : « cubing competition » → « compétition de cube », « cubing community » → « communauté du cube », « cubing-related » → « lié au monde du cube ». « speedcubing » reste « speedcubing ». Les noms propres ne changent pas : « Cubing Pakistan », « UK Cubing League »."
     },
     {
       "source": [
@@ -406,7 +467,11 @@
         "Délégués",
         "Délégué WCA",
         "Délégués WCA",
-        "Délégué·e"
+        "Délégué·e",
+        "Déléguée",
+        "Déléguées",
+        "Déléguée WCA",
+        "Déléguées WCA"
       ],
       "forbidden": [],
       "note": "Locales, Regulations. Majuscule pour le rôle."
@@ -422,6 +487,18 @@
       ],
       "forbidden": [],
       "note": "Locales"
+    },
+    {
+      "source": [
+        "digest",
+        "digests"
+      ],
+      "preferred": [
+        "résumé",
+        "résumés"
+      ],
+      "forbidden": [],
+      "note": "Rapport périodique des comités (WRC, WQAC, Integrity Committee). Locales: incidents_log->sent_in_digest."
     },
     {
       "source": [
@@ -524,11 +601,11 @@
         "extra attempts"
       ],
       "preferred": [
-        "essai supplémentaire",
-        "essais supplémentaires"
+        "tentative supplémentaire",
+        "tentatives supplémentaires"
       ],
       "forbidden": [],
-      "note": "Regulations"
+      "note": "Remplace « essai supplémentaire »."
     },
     {
       "source": [
@@ -568,7 +645,7 @@
         "Final Stage"
       ],
       "preferred": [
-        "phase Finale"
+        "Finale"
       ],
       "forbidden": [],
       "note": "Regulations: I2."
@@ -590,7 +667,9 @@
       ],
       "preferred": [
         "accompagnateur",
-        "accompagnateurs"
+        "accompagnateurs",
+        "accompagnatrice",
+        "accompagnatrices"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -660,7 +739,9 @@
       ],
       "preferred": [
         "Délégué Junior",
-        "Délégués Juniors"
+        "Délégués Juniors",
+        "Déléguée Junior",
+        "Déléguées Juniors"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -670,7 +751,10 @@
         "Lead Delegate"
       ],
       "preferred": [
-        "Délégué principal"
+        "Délégué principal",
+        "Déléguée principale",
+        "Délégués principaux",
+        "Déléguées principales"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -798,14 +882,20 @@
         "newcomer",
         "newcomers",
         "first-timer",
-        "first-timers"
+        "first-timers",
+        "first timer",
+        "first timers"
       ],
       "preferred": [
         "nouveau venu",
-        "nouveaux venus"
+        "nouveaux venus",
+        "nouvelle venue",
+        "nouvelles venues",
+        "première participation",
+        "premières participations"
       ],
       "forbidden": [],
-      "note": "Locales"
+      "note": "Locales. « as a first timer » → « pour une première participation »."
     },
     {
       "source": [
@@ -860,7 +950,9 @@
       "preferred": [
         "organisateur",
         "organisateurs",
-        "organisateur·s"
+        "organisateur·s",
+        "organisatrice",
+        "organisatrices"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1005,7 +1097,7 @@
         "Quarterfinal Stage"
       ],
       "preferred": [
-        "phase Quarts de finale"
+        "Quart de finale"
       ],
       "forbidden": [],
       "note": "Regulations: I2."
@@ -1051,7 +1143,9 @@
       ],
       "preferred": [
         "Délégué Régional",
-        "Délégués Régionaux"
+        "Délégués Régionaux",
+        "Déléguée Régionale",
+        "Déléguées Régionales"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1195,6 +1289,20 @@
     },
     {
       "source": [
+        "runner",
+        "runners"
+      ],
+      "preferred": [
+        "coureur",
+        "coureurs",
+        "coureuse",
+        "coureuses"
+      ],
+      "forbidden": [],
+      "note": "Bénévole qui transporte les casse-têtes entre les compétiteurs et les juges."
+    },
+    {
+      "source": [
         "schedule",
         "schedules"
       ],
@@ -1211,11 +1319,15 @@
     {
       "source": [
         "score taker",
-        "score takers"
+        "score takers",
+        "scoretaker",
+        "scoretakers"
       ],
       "preferred": [
         "saisisseur de résultats",
-        "saisisseurs de résultats"
+        "saisisseurs de résultats",
+        "saisisseuse de résultats",
+        "saisisseuses de résultats"
       ],
       "forbidden": [],
       "note": "Choix de relecture. Le Règlement (1g) dit « teneur de scores »."
@@ -1244,7 +1356,16 @@
       ],
       "preferred": [
         "mélange",
-        "mélanges"
+        "mélanges",
+        "mélanger",
+        "mélangeons",
+        "mélangez",
+        "mélangent",
+        "mélangeant",
+        "mélangé",
+        "mélangée",
+        "mélangés",
+        "mélangées"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1263,12 +1384,26 @@
     },
     {
       "source": [
+        "scramble set",
+        "scramble sets"
+      ],
+      "preferred": [
+        "série de mélanges",
+        "séries de mélanges"
+      ],
+      "forbidden": [],
+      "note": "Choisi par les traducteurs."
+    },
+    {
+      "source": [
         "scrambler",
         "scramblers"
       ],
       "preferred": [
         "mélangeur",
-        "mélangeurs"
+        "mélangeurs",
+        "mélangeuse",
+        "mélangeuses"
       ],
       "forbidden": [],
       "note": "Regulations: 1f. Pour le logiciel : « générateur de mélanges »."
@@ -1308,7 +1443,7 @@
         "Semifinal Stage"
       ],
       "preferred": [
-        "phase Demi-finale"
+        "Demi-finale"
       ],
       "forbidden": [],
       "note": "Regulations: I2."
@@ -1320,7 +1455,9 @@
       ],
       "preferred": [
         "Délégué Senior",
-        "Délégués Seniors"
+        "Délégués Seniors",
+        "Déléguée Senior",
+        "Déléguées Seniors"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1330,10 +1467,21 @@
         "Senior Member"
       ],
       "preferred": [
-        "Membre expérimenté"
+        "Membre expérimenté",
+        "Membre expérimentée"
       ],
       "forbidden": [],
       "note": "Locales"
+    },
+    {
+      "source": [
+        "Set %{number}"
+      ],
+      "preferred": [
+        "Série %{number}"
+      ],
+      "forbidden": [],
+      "note": "Locales: competitions->h2h->set_number. Série de mélanges."
     },
     {
       "source": [
@@ -1363,7 +1511,18 @@
       ],
       "preferred": [
         "résolution",
-        "résolutions"
+        "résolutions",
+        "résoudre",
+        "résous",
+        "résout",
+        "résolvons",
+        "résolvez",
+        "résolvent",
+        "résolvant",
+        "résolu",
+        "résolue",
+        "résolus",
+        "résolues"
       ],
       "forbidden": [],
       "note": "Locales traduit parfois « Solves » par « Essais »."
@@ -1399,6 +1558,33 @@
       ],
       "forbidden": [],
       "note": "Regulations: 7f1b."
+    },
+    {
+      "source": [
+        "sponsor",
+        "sponsors"
+      ],
+      "preferred": [
+        "commanditaire",
+        "commanditaires"
+      ],
+      "forbidden": [
+        "sponsor",
+        "sponsors"
+      ],
+      "note": "Usage fr-CA."
+    },
+    {
+      "source": [
+        "sponsorship",
+        "sponsorships"
+      ],
+      "preferred": [
+        "commandite",
+        "commandites"
+      ],
+      "forbidden": [],
+      "note": "Usage fr-CA."
     },
     {
       "source": [
@@ -1498,10 +1684,25 @@
       "preferred": [
         "Apprenti Délégué",
         "Apprentis Délégués",
-        "Apprenti·e Délégué·e"
+        "Apprenti·e Délégué·e",
+        "Apprentie Déléguée",
+        "Apprenties Déléguées"
       ],
       "forbidden": [],
       "note": "Locales"
+    },
+    {
+      "source": [
+        "twisty puzzle",
+        "twisty puzzles"
+      ],
+      "preferred": [
+        "casse-tête rotatif",
+        "casse-têtes rotatifs",
+        "casse-tête rotatifs"
+      ],
+      "forbidden": [],
+      "note": "Choix de relecture."
     },
     {
       "source": [
@@ -1546,7 +1747,8 @@
       ],
       "preferred": [
         "bénévole",
-        "bénévoles"
+        "bénévoles",
+        "bénévolat"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1566,7 +1768,8 @@
         "WCA Appeals Committee"
       ],
       "preferred": [
-        "Comité d'appel de la WCA"
+        "Comité d'appel de la WCA",
+        "Comité d'appels"
       ],
       "forbidden": [],
       "note": "Locales. Libellé : « Comité d'appels »."
@@ -1576,7 +1779,8 @@
         "WCA Archive Team"
       ],
       "preferred": [
-        "Équipe des archives de la WCA"
+        "Équipe des archives de la WCA",
+        "Équipe des archives"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1599,6 +1803,8 @@
         "WCA Chair"
       ],
       "preferred": [
+        "Président de la WCA",
+        "Présidente de la WCA",
         "Président·e de la WCA"
       ],
       "forbidden": [],
@@ -1609,7 +1815,10 @@
         "WCA Chief Operating Officer"
       ],
       "preferred": [
-        "Directeur des opérations de la WCA"
+        "Directeur des opérations de la WCA",
+        "Directeur des opérations",
+        "Directrice des opérations de la WCA",
+        "Directrice des opérations"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1619,7 +1828,8 @@
         "WCA Communication Team"
       ],
       "preferred": [
-        "Équipe communication de la WCA"
+        "Équipe communication de la WCA",
+        "Équipe communication"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1630,7 +1840,8 @@
         "Competition Announcement Team"
       ],
       "preferred": [
-        "Équipe des annonces de compétitions de la WCA"
+        "Équipe des annonces de compétitions de la WCA",
+        "Équipe des annonces de compétitions"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1640,7 +1851,8 @@
         "WCA Executive Assistants Team"
       ],
       "preferred": [
-        "Équipe des assistants exécutifs de la WCA"
+        "Équipe des assistants exécutifs de la WCA",
+        "Équipe des assistants exécutifs"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1650,6 +1862,10 @@
         "WCA Executive Director"
       ],
       "preferred": [
+        "Directeur Exécutif de la WCA",
+        "Directrice Exécutive de la WCA",
+        "Directeur Exécutif",
+        "Directrice Exécutive",
         "Directeur·rice Exécutif·ve de la WCA"
       ],
       "forbidden": [],
@@ -1660,7 +1876,8 @@
         "WCA Financial Committee"
       ],
       "preferred": [
-        "Comité financier de la WCA"
+        "Comité financier de la WCA",
+        "Comité financier"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1670,7 +1887,9 @@
         "WCA ID"
       ],
       "preferred": [
-        "ID WCA"
+        "ID WCA",
+        "identifiant WCA",
+        "identifiants WCA"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1680,7 +1899,8 @@
         "WCA Integrity Committee"
       ],
       "preferred": [
-        "Comité d'intégrité de la WCA"
+        "Comité d'intégrité de la WCA",
+        "Comité d'intégrité"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1700,17 +1920,19 @@
         "WCA Major Championship Team"
       ],
       "preferred": [
-        "Équipe des championnats majeurs de la WCA"
+        "Équipe des grands championnats de la WCA",
+        "Équipe des grands championnats"
       ],
       "forbidden": [],
-      "note": "Locales. La description dit « grands championnats »."
+      "note": "Locales"
     },
     {
       "source": [
         "WCA Marketing Team"
       ],
       "preferred": [
-        "Équipe marketing de la WCA"
+        "Équipe marketing de la WCA",
+        "Équipe marketing"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1722,10 +1944,12 @@
       ],
       "preferred": [
         "Dirigeants de la WCA",
-        "Dirigeants"
+        "Dirigeants",
+        "Responsables de la WCA",
+        "Responsables"
       ],
       "forbidden": [],
-      "note": "Locales: « Responsables » dans « Officers & Board »."
+      "note": "Locales"
     },
     {
       "source": [
@@ -1733,7 +1957,8 @@
         "Quality Assurance Committee"
       ],
       "preferred": [
-        "Comité d'assurance qualité de la WCA"
+        "Comité d'assurance qualité de la WCA",
+        "Comité d'assurance qualité"
       ],
       "forbidden": [],
       "note": "Locales"
@@ -1741,15 +1966,20 @@
     {
       "source": [
         "WCA Regulations",
-        "Regulations"
+        "Regulations",
+        "Regulation"
       ],
       "preferred": [
         "Règlement de la WCA",
         "Règlement WCA",
-        "Règlement"
+        "Règlement",
+        "règlements",
+        "ensemble de règles",
+        "règle",
+        "règles"
       ],
       "forbidden": [],
-      "note": "Locales"
+      "note": "Locales. « règle » pour une règle précise : « Regulation 9m3 » → « la règle 9m3 »."
     },
     {
       "source": [
@@ -1757,10 +1987,13 @@
         "Regulations Committee"
       ],
       "preferred": [
-        "Comité réglementaire de la WCA"
+        "Comité des règlements de la WCA",
+        "comité des règlements"
       ],
-      "forbidden": [],
-      "note": "Locales. La description dit « comité des règlements »."
+      "forbidden": [
+        "Comité réglementaire"
+      ],
+      "note": "Locales: forme du texte courant. Le libellé page->teams_committees_councils->groups_name->wrc dit « Comité réglementaire », à éviter."
     },
     {
       "source": [
@@ -1794,10 +2027,12 @@
     },
     {
       "source": [
-        "WCA Sports Organization Team"
+        "WCA Sports Organization Team",
+        "Sports Organization Team"
       ],
       "preferred": [
-        "Équipe de reconnaissance en tant que Sport de la WCA"
+        "Équipe de reconnaissance en tant que Sport de la WCA",
+        "Équipe de reconnaissance en tant que Sport"
       ],
       "forbidden": [],
       "note": "Locales: page->teams_committees_councils->groups_name->wsot. La description dit « équipe de l'organisation sportive »."
@@ -1807,6 +2042,8 @@
         "WCA Treasurer"
       ],
       "preferred": [
+        "Trésorier de la WCA",
+        "Trésorière de la WCA",
         "Trésorier·ère de la WCA"
       ],
       "forbidden": [],
@@ -1817,6 +2054,8 @@
         "WCA Vice-Chair"
       ],
       "preferred": [
+        "Vice-président de la WCA",
+        "Vice-présidente de la WCA",
         "Vice-président·e de la WCA"
       ],
       "forbidden": [],
