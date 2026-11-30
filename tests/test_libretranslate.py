@@ -277,6 +277,17 @@ class LibreTranslateTests(unittest.TestCase):
                 self.assertIn(str(status), str(caught.exception))
                 self.assertNotIn(KEY, str(caught.exception))
 
+    def test_server_errors_redact_echoed_api_keys_before_truncation(self):
+        for key in (KEY, 'synthetic-credential-' * 30):
+            with self.subTest(key_length=len(key)):
+                translator = LibreTranslateTranslator(lambda: (self.fake.url, key))
+                translator.prepare('es_419')
+                self.fake.override = lambda h, m, p: p == '/translate' and (h.reply(403, {'error': f'Invalid API key: {key}\nRepeated: {key}'}) or True)
+                with self.assertRaises(ReviewError) as caught:
+                    self.propose(self.session(), translator)
+                self.assertEqual(str(caught.exception), 'LibreTranslate HTTP 403: Invalid API key: [redacted] Repeated: [redacted]. No translations were approved.')
+                self.assertNotIn(key, str(caught.exception))
+
     def test_unreachable_redirecting_oversized_and_invalid_servers_raise(self):
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
