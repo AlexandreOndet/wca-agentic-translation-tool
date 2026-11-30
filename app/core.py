@@ -48,6 +48,14 @@ def forms(entry):
     return [entry.msgstr]
 
 
+def keep_previous_source(entry, unit):
+    # Weblate's previous_source is the English an entry had before its source last changed. It arrives as one string, with the singular and the plural joined by two record-separator characters. No plural example exists in the WCA data yet, so that separator is unverified: a value with an empty part, or with a number of parts that does not fit the entry, is ignored.
+    previous = unit.get('previous_source')
+    parts = previous.split('\x1e\x1e') if isinstance(previous, str) else []
+    if all(parts) and len(parts) == (2 if entry.msgid_plural else 1):
+        entry.previous_msgid, entry.previous_msgid_plural = parts[0], parts[1] if entry.msgid_plural else None
+
+
 TRANSLATION = re.compile(r'^msgstr(?:\[(\d+)\])? "(?:[^"\\\r\n]|\\.)*"[ \t]*(?:\r?\n|$)(?:^"(?:[^"\\\r\n]|\\.)*"[ \t]*(?:\r?\n|$))*', re.M)
 
 
@@ -159,6 +167,10 @@ TECHNICAL = re.compile(r'\]\(([^)]+)\)|https?://[^\s<>\)\]]+|</?[A-Za-z][^>]*>|\
 
 def tokens(pattern, value):
     return Counter(m.group(0) for m in pattern.finditer(value))
+
+
+def placeholder_pattern(flags):
+    return FORMAT_PLACEHOLDER if any(flag in flags for flag in ('c-format', 'python-format', 'objc-format')) else PLACEHOLDER
 
 
 class Review:
@@ -369,7 +381,7 @@ class Review:
                     errors.append(self.issue('characters', entry_key, f'{prefix}: invalid control characters.', i))
                 source = self.form_sources[entry_key][i] if entry_key in self.form_sources else (self.original.by_key[entry_key].msgid if i == 0 else self.original.by_key[entry_key].msgid_plural)
                 reference = source if self.source_checks or not old else old
-                pattern = FORMAT_PLACEHOLDER if any(flag in self.original.by_key[entry_key].flags for flag in ('c-format', 'python-format', 'objc-format')) else PLACEHOLDER
+                pattern = placeholder_pattern(self.original.by_key[entry_key].flags)
                 if tokens(pattern, reference) != tokens(pattern, value):
                     errors.append(self.issue('placeholders', entry_key, f'{prefix}: placeholders differ from the translation reference.', i, reference, value, True))
                 if tokens(TECHNICAL, value) not in (tokens(TECHNICAL, source), tokens(TECHNICAL, old) if old.strip() else None):
