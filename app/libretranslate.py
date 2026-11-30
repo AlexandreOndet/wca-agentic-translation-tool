@@ -56,7 +56,12 @@ def request_json(url, body=None, timeout=AI_IDLE_TIMEOUT):
             detail = None
         finally:
             exc.close()
-        detail = ' '.join(str(detail or 'no details').split())[-300:]
+        detail = str(detail or 'no details')
+        api_key = body.get('api_key') if isinstance(body, dict) else None
+        if api_key:
+            # Redact before truncating, which could otherwise leave part of a key.
+            detail = detail.replace(api_key, '[redacted]')
+        detail = ' '.join(detail.split())[-300:]
         raise ReviewError(f'LibreTranslate HTTP {exc.code}: {detail}. No translations were approved.') from None
     except (urllib.error.URLError, OSError, http.client.HTTPException):
         raise ReviewError('Could not reach the LibreTranslate server, or it did not answer in time. Check its address in Connections.') from None

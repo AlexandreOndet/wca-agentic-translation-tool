@@ -13,6 +13,8 @@ try {
  await wait("typeof state!=='undefined' && state && connectionState && !catalogBusy() && !document.getElementById('sync').disabled");
  assert(await evaluate("document.documentElement.lang==='en' && document.querySelector('h1').textContent==='AI proposes. You choose the words.'"),'English is the default');
  assert(await evaluate("document.getElementById('search').placeholder.includes('delegate') && document.getElementById('ui-en').getAttribute('aria-pressed')==='true'"),'English attributes and accessible selection');
+ // Connection loading can finish after state is available and before catalogs start.
+ await wait("!document.getElementById('sync').disabled");
  await click('sync');await wait('syncing');await click('ui-es');await wait("uiLanguage==='es'");
  await wait('!syncing && state.workspace.ready && !catalogBusy()');
  assert(await evaluate("document.documentElement.lang==='es-AR' && document.querySelector('h1').textContent==='La IA propone. Vos elegís las palabras.' && document.getElementById('search').placeholder.includes('delegado')"),'Spanish static labels and attributes');
