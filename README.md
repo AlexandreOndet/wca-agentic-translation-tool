@@ -58,6 +58,8 @@ Requests contain temporary short IDs, requested keys, context, glossary and up t
 
 **Fix Weblate checks** creates a fix session: its entries are translated strings that fail a Weblate check, instead of strings to translate. Each work entry lists its `problems` (check id, name and description), the `web_url` of the string in Weblate and, when one exists, a `fix`. A string gets a `fix` only when every check it is queued for has a deterministic repair. For the checks it can repair, `app/fixes.py` applies the same test as Weblate for the language, and offers a repair only when the result is certain for that language. Checks marked **Not a problem** are kept in `exemptions.json` in the data folder, tied to component, language, string, check and translated text. A mark keeps the existing translation and exports nothing. Approving a text equal to the existing translation, by accepting or by editing, sets the same mark. The string is not queued again for that check until that text changes, or until a later decision that changes the entry's text or sets the entry back to pending withdraws the mark.
 
+**Check consistency** analyses the download of the open session without any network request. It lists identical English texts that have several translations, glossary terms whose strings use a forbidden translation, and terms with several translations that an external agent reported. Translations of an agent-reported term that differ only by an ending of one or two letters count as one translation, and a repeated text whose translations differ only that way is listed apart. The reviewer's choices create a fix session whose entries carry a `detail` (the translation found and the one kept) and, when a replacement is possible, a `fix`. A term replacement is never accepted in a group, because the words around the term may have to agree with it. A translation kept for a term that the glossary did not know is saved in the local glossary.
+
 Drafts save after 500 ms without typing and require approval before export. Language codes and aliases are preserved. For Locales, Babel/CLDR, native YAML and API data identify `zero`, `one`, `two`, `few`, `many`, `other`; ambiguous plural schemes block import. Editors support automatic direction for RTL languages.
 
 If another tab changes progress while you have an unsaved draft, **Reload progress** lets you compare both versions. You can cancel, load the saved version, or explicitly save your local text as a pending draft. If the active session changed, copy the local text before loading that session; the application does not move drafts between sessions.
@@ -105,7 +107,13 @@ The optional manual workflow produces only `proposals.json`; the agent must not 
 {"version":1,"session_id":"ID","base_sha256":"HASH","entries":[{"key":"EXACT_KEY","target":["One string per form"],"note":"Reason or uncertainty"}]}
 ```
 
-Validate with the session’s command:
+For **Check consistency**, the agent writes only `observations.json` in the session folder, following the prompt shown in that window. Each observation names an English term, one of its translations, and the context and English text of an entry that uses it. Observations are untrusted: one is kept only when the term is in that entry's English and the translation is in its translated text.
+
+```json
+{"version":1,"session_id":"ID","base_sha256":"HASH","observations":[{"term":"English term","rendering":"Its translation","context":"msgctxt or empty","source":"Exact msgid"}]}
+```
+
+Validate proposals with the session’s command:
 
 ```bash
 .venv/bin/python run.py validate-proposals ID --data-dir /path/to/data

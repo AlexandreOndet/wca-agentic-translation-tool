@@ -58,6 +58,8 @@ Las solicitudes incluyen IDs temporales cortos, claves solicitadas, contexto, gl
 
 **Corregir controles de Weblate** crea una sesión de corrección: sus entradas son cadenas ya traducidas que no pasan un control de Weblate, en lugar de cadenas por traducir. Cada entrada de trabajo lista sus `problems` (id, nombre y descripción del control), la `web_url` de la cadena en Weblate y, cuando existe, un `fix`. Una cadena recibe un `fix` solo cuando todos los controles por los que entra en la sesión tienen una reparación determinista. Para los controles que puede reparar, `app/fixes.py` aplica la misma prueba que Weblate para el idioma, y ofrece una reparación solo cuando el resultado es seguro para ese idioma. Los controles marcados como **No es un problema** se guardan en `exemptions.json` en la carpeta de datos, asociados a componente, idioma, cadena, control y texto traducido. Una marca conserva la traducción existente y no exporta nada. Aprobar un texto igual a la traducción existente, al aceptar o al editar, pone la misma marca. La cadena no vuelve a la cola por ese control hasta que ese texto cambie, o hasta que una decisión posterior que cambie el texto de la entrada o la deje otra vez pendiente retire la marca.
 
+**Revisar consistencia** analiza la descarga de la sesión abierta sin ninguna solicitud de red. Lista los textos idénticos en inglés que tienen varias traducciones, los términos del glosario cuyas cadenas usan una traducción prohibida, y los términos con varias traducciones que informó un agente externo. Las traducciones de un término informado por un agente que difieren solo en una terminación de una o dos letras cuentan como una sola traducción, y un texto repetido cuyas traducciones difieren solo de esa manera se lista aparte. Las elecciones de quien revisa crean una sesión de corrección cuyas entradas llevan un `detail` (la traducción encontrada y la que se conserva) y, cuando el reemplazo es posible, un `fix`. Un reemplazo de término nunca se acepta en grupo, porque las palabras que rodean al término pueden tener que concordar con él. Una traducción conservada para un término que el glosario no conocía se guarda en el glosario local.
+
 Los borradores se guardan tras 500 ms sin escribir y requieren aprobación antes de exportar. Se respetan códigos y alias de idioma. Para Locales se contrastan Babel/CLDR, YAML nativo y API para identificar `zero`, `one`, `two`, `few`, `many`, `other`; un esquema ambiguo bloquea la importación. Los editores admiten dirección automática para idiomas RTL.
 
 Si otra pestaña cambia el progreso mientras tenés un borrador sin guardar, **Recargar progreso** permite comparar ambas versiones. Podés cancelar, cargar la versión guardada o guardar explícitamente tu texto local como borrador pendiente. Si cambió la sesión activa, copiá el texto local antes de cargar esa sesión; la aplicación no mueve borradores entre sesiones.
@@ -105,7 +107,13 @@ El flujo manual opcional produce solo `proposals.json`; el agente no cambia base
 {"version":1,"session_id":"ID","base_sha256":"HASH","entries":[{"key":"CLAVE_EXACTA","target":["Una cadena por forma"],"note":"Motivo o duda"}]}
 ```
 
-Validá con el comando de la sesión:
+Para **Revisar consistencia**, el agente escribe solo `observations.json` en la carpeta de la sesión, siguiendo el prompt que muestra esa ventana. Cada observación nombra un término en inglés, una de sus traducciones, y el contexto y el texto en inglés de una entrada que la usa. Las observaciones no son confiables: una se conserva solo cuando el término está en el inglés de esa entrada y la traducción está en su texto traducido.
+
+```json
+{"version":1,"session_id":"ID","base_sha256":"HASH","observations":[{"term":"Término en inglés","rendering":"Su traducción","context":"msgctxt o vacío","source":"msgid exacto"}]}
+```
+
+Validá las propuestas con el comando de la sesión:
 
 ```bash
 .venv/bin/python run.py validate-proposals ID --data-dir /ruta/a/data

@@ -11,7 +11,7 @@
 </header>
 <div id="demo-banner" class="demo-banner" hidden>DEMO · fictional data · no Weblate connection · do not upload these files</div>
 <section id="workspace-panel" class="sync-panel" hidden>
-  <div class="sync-heading"><div><span class="eyebrow">SYNC → REVIEW → DOWNLOAD</span><h2 id="workspace-status">Prepare your next translation.</h2><p id="workspace-detail"></p></div><div class="actions"><button id="sync-checks">Fix Weblate checks</button><button id="sync" class="primary">Sync &amp; Translate ↓</button></div></div>
+  <div class="sync-heading"><div><span class="eyebrow">SYNC → REVIEW → DOWNLOAD</span><h2 id="workspace-status">Prepare your next translation.</h2><p id="workspace-detail"></p></div><div class="actions"><button id="consistency-open">Check consistency</button><button id="sync-checks">Fix Weblate checks</button><button id="sync" class="primary">Sync &amp; Translate ↓</button></div></div>
   <div class="project-controls">
     <label>Component<select id="component"><option value="locales">Locales · website</option><option value="payload">Payload CMS · website content</option><option value="regulations">Regulations · rules</option></select></label>
     <label>Target language<select id="language"><option value="es_419">Latin American Spanish · es_419</option></select></label>
@@ -80,6 +80,16 @@
 <label for="glossary-note">Usage note</label><textarea id="glossary-note" dir="auto" rows="2"></textarea>
 <div class="actions"><button id="glossary-save" type="submit" class="primary">Save term</button><button id="glossary-remove" type="button">Delete term</button></div>
 </fieldset></form></div><p id="glossary-message" role="status" aria-live="polite"></p>
+</dialog>
+<dialog id="consistency-dialog" aria-labelledby="consistency-title">
+<div class="dialog-heading"><h2 id="consistency-title">Check consistency</h2><button id="consistency-close" aria-label="Close consistency check">×</button></div>
+<p id="consistency-summary" role="status"></p>
+<p class="muted">Each group is an English text or term that has more than one translation in the download of the open session. Tick a group to fix it, choose the translation to keep, and untick a translation that is right where it is used.</p>
+<p class="consistency-legend"><span class="kept">Kept</span><span class="replaced">Replaced</span><span class="left">Left as it is</span></p>
+<div id="consistency-groups"></div>
+<details id="consistency-discovery"><summary>Find more terms with your chat agent</summary><p>Paste this prompt into this project’s chat. When the agent has finished, click Check again.</p><textarea id="consistency-prompt" readonly aria-label="Consistency prompt"></textarea><div class="actions"><button id="consistency-copy">Copy consistency prompt</button><button id="consistency-refresh">Check again</button></div></details>
+<p id="consistency-message" role="status" aria-live="polite"></p>
+<div class="actions"><button id="consistency-apply" class="primary">Review the chosen groups</button></div>
 </dialog>
 <dialog id="export-dialog"><h2>Review and download</h2><p id="export-counts"></p><p id="export-help" class="muted"></p><div id="validation"></div><label id="pending-ack"><input type="checkbox" id="confirm-pending"> I confirm that pending entries will be omitted.</label><label id="warning-ack"><input type="checkbox" id="confirm-warnings"> I reviewed the remaining warnings and confirm these changes.</label><div class="actions"><button id="close-export">Back</button><button id="download" class="primary">Download file</button></div></dialog>
 <dialog id="connections-dialog"><div class="dialog-heading"><h2>Connections</h2><button id="connections-close" aria-label="Close connections">×</button></div>

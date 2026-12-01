@@ -161,7 +161,7 @@ def make_handler(controller, connections=None, auth=None, translators=None):
                             if not isinstance(controller, Workspace):
                                 raise ReviewError('A workspace session is required.')
                             if demo:
-                                result = [{'code': 'es_419', 'name': 'Latin American Spanish (demo)', 'total': 6, 'translated': 3}]
+                                result = [{'code': 'es_419', 'name': 'Latin American Spanish (demo)', 'total': 8, 'translated': 5}]
                             else:
                                 client = controller.client
                                 if isinstance(client, Client):
@@ -207,7 +207,7 @@ def make_handler(controller, connections=None, auth=None, translators=None):
             finally:
                 operation_lock.release()
 
-        def stream_sync(self, component, language='es_419', provider='manual', model='', translate_only=False, reference=None, mode='default'):
+        def stream_sync(self, component, language='es_419', provider='manual', model='', translate_only=False, reference=None, mode='default', choices=None):
             nonlocal cached_state
             cached_state = snapshot()
             self.send_response(200)
@@ -231,7 +231,7 @@ def make_handler(controller, connections=None, auth=None, translators=None):
             try:
                 emit({'stage': 0, 'total': 7, 'message': 'Starting synchronization'})
                 if not translate_only:
-                    controller.sync(component, progress=emit, language=language, reference=reference, mode=mode)
+                    controller.sync(component, progress=emit, language=language, reference=reference, mode=mode, choices=choices)
                 # A fix session never calls the AI from the sync itself: the reviewer first sees what was found.
                 if (translate_only or (provider != 'manual' and mode == 'default')) and controller.work and controller.work['entries']:
                     generate_proposals(controller, translators, provider, model, progress=emit)
@@ -284,15 +284,18 @@ def make_handler(controller, connections=None, auth=None, translators=None):
                         auth.disconnect()
                         self.json_response({'chatgpt': auth.status()})
                     return
-                if path in ('/api/sync', '/api/open', '/api/load-proposals', '/api/reference-proposals', '/api/generate', '/api/fix-proposals', '/api/accept-fixes', '/api/not-problem'):
+                if path in ('/api/sync', '/api/open', '/api/load-proposals', '/api/reference-proposals', '/api/generate', '/api/fix-proposals', '/api/accept-fixes', '/api/not-problem', '/api/consistency'):
                     if not isinstance(controller, Workspace):
                         raise ReviewError('This operation requires a workspace session.')
                     controller.assert_session(data)
                     if path == '/api/sync':
-                        self.stream_sync(data.get('component', 'locales'), data.get('language', 'es_419'), data.get('provider', 'manual'), data.get('model', ''), reference=data.get('reference'), mode=data.get('mode', 'default'))
+                        self.stream_sync(data.get('component', 'locales'), data.get('language', 'es_419'), data.get('provider', 'manual'), data.get('model', ''), reference=data.get('reference'), mode=data.get('mode', 'default'), choices=data.get('choices'))
                         return
                     elif path == '/api/generate':
                         self.stream_sync(controller.manifest.get('component', 'locales') if controller.manifest else 'locales', provider=data.get('provider', 'manual'), model=data.get('model', ''), translate_only=True)
+                        return
+                    elif path == '/api/consistency':
+                        self.json_response(controller.consistency(data.get('page')))
                         return
                     elif path == '/api/open':
                         controller.open(data['target_id'])
