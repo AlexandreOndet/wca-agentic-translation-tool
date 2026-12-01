@@ -169,6 +169,16 @@ class FixSessionTests(unittest.TestCase):
         self.assertEqual(self.entry(state, UNCHANGED)['decision']['status'], 'pending')
         self.assertEqual(state['workspace']['dismiss_list'], [])
 
+    def test_a_false_alarm_saved_in_an_older_session_can_be_undone(self):
+        self.checks()
+        self.workspace.fix_proposals()
+        item = self.workspace.problem_entry(UNCHANGED)
+        self.workspace.exemptions.mark(self.workspace.marks(item))
+        self.workspace.review.decide(UNCHANGED, {'status': 'rejected'}, 0)
+        self.workspace.not_problem(UNCHANGED, 1, False)
+        self.assertEqual(self.entry(self.workspace.snapshot(), UNCHANGED)['decision']['status'], 'pending')
+        self.assertEqual(self.workspace.exemptions.records(), {})
+
     def test_a_fix_session_keeps_a_pending_source_change_for_the_next_normal_sync(self):
         changed = ENGLISH.replace('Hello %s', 'Hello again %s')
         self.client.download.return_value = downloads(ENGLISH, ENGLISH)
