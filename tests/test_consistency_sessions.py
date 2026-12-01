@@ -105,7 +105,7 @@ class ConsistencySessionTests(unittest.TestCase):
         self.client.download.return_value = downloads(str(target), str(english))
         state = self.fix([dict(SAVE, keys=[entry_key('dialog'), secondary])])
         self.assertEqual([item['key'] for item in self.workspace.work['entries']], [entry_key('dialog')])
-        self.assertTrue(any(warning.startswith('1 selected strings changed') for warning in state['workspace']['warnings']))
+        self.assertIn('Selected strings left out because they changed since the consistency check (1).', state['workspace']['warnings'])
 
     def test_large_rendering_can_page_to_the_remaining_strings(self):
         english, target = (polib.pofile(catalog(translated)) for translated in (False, True))

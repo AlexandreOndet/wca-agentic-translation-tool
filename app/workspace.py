@@ -405,7 +405,7 @@ class Workspace:
                     keys.append(entry_key)
             checked.append(dict(choice, keys=keys))
         if changed:
-            warnings.append(f'{len(changed)} selected strings changed since the consistency check and were left out.')
+            warnings.append(f'Selected strings left out because they changed since the consistency check ({len(changed)}).')
         fresh = consistency_groups(english, base, terms, language=language, chosen=chosen_terms(checked, terms))
         found = consistency_problems(fresh['groups'], checked)
         exempt, problems = self.exemptions.records(), {}

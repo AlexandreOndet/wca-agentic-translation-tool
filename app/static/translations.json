@@ -825,6 +825,7 @@
   "Left as it is": "Queda como está",
   "Replace “{0}” with": "Reemplazar «{0}» por",
   "Strings: {0}": "Cadenas: {0}",
+  "Selected strings left out because they changed since the consistency check ({0}).": "Cadenas seleccionadas que quedaron afuera porque cambiaron desde el control de consistencia ({0}).",
   "Strings: {0} of {1} shown": "Cadenas: se muestran {0} de {1}",
   "Show more strings": "Mostrar más cadenas",
   "Invalid consistency page.": "Página de consistencia no válida.",
