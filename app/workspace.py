@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from core import Catalog, Review, ReviewError, atomic_write, digest, forms, prose
 from weblate import Client, load_token, translation_url
 from exemptions import Exemptions, fingerprint, mark_fingerprint
-from consistency import MAX_OBSERVATIONS, chosen_terms, groups as consistency_groups, problems as consistency_problems
+from consistency import MAX_OBSERVATIONS, PAGE_SIZE, chosen_terms, groups as consistency_groups, problems as consistency_problems
 from fixes import CHECKS, fix
 from locales import LocalesReview
 from payload import PayloadReview
@@ -386,7 +386,28 @@ class Workspace:
 
     def chosen_problems(self, english, base, terms, choices, component, language, warnings):
         """Work entry fields for the strings that use a translation the reviewer chose to replace, without the problems marked as not a problem. Also returns the choices that matched a group."""
-        found = consistency_problems(consistency_groups(english, base, terms, language=language, chosen=chosen_terms(choices, terms))['groups'], choices)
+        if not self.active_id or component != self.manifest.get('component', 'regulations') or language != self.manifest.get('language', 'es_419'):
+            raise ReviewError('Open the session used to check consistency before applying your choices.')
+        preview = Catalog.read(self.directory(self.active_id) / 'base.po')
+        if digest(preview.text) != self.work['base_sha256']:
+            raise ReviewError('The session base changed. Check consistency again.')
+        checked, changed = [], set()
+        for choice in choices if isinstance(choices, list) else [None]:
+            if not isinstance(choice, dict) or not isinstance(choice.get('keys'), list):
+                checked.append(None)
+                continue
+            keys = []
+            for entry_key in dict.fromkeys(key for key in choice['keys'] if isinstance(key, str)):
+                old, latest = preview.by_key.get(entry_key), base.by_key.get(entry_key)
+                if old is None or latest is None or forms(old) != forms(latest) or old.flags != latest.flags:
+                    changed.add(entry_key)
+                else:
+                    keys.append(entry_key)
+            checked.append(dict(choice, keys=keys))
+        if changed:
+            warnings.append(f'{len(changed)} selected strings changed since the consistency check and were left out.')
+        fresh = consistency_groups(english, base, terms, language=language, chosen=chosen_terms(checked, terms))
+        found = consistency_problems(fresh['groups'], checked)
         exempt, problems = self.exemptions.records(), {}
         for entry_key, fields in found['problems'].items():
             target = forms(base.by_key[entry_key])
@@ -419,7 +440,7 @@ class Workspace:
         except ReviewError:
             warnings.append('The glossary could not be updated with the chosen terms. Add them in Configure glossary.')
 
-    def consistency(self):
+    def consistency(self, page=None):
         """English texts and terms with several translations in the download of the active session, for the reviewer to choose from."""
         if not self.active_id:
             raise ReviewError('Sync or open a session first.')
@@ -444,13 +465,29 @@ class Workspace:
 
         def nearby(keys):
             return [{'source': english.by_key[entry_key].msgid[:300], 'target': forms(base.by_key[entry_key])[0][:300]} for entry_key in keys]
+
+        def entries_at(rendering, offset):
+            entries = rendering['entries'][offset:offset + PAGE_SIZE]
+            for entry in entries:
+                index = position[entry['key']]
+                entry.update(comment=english.by_key[entry['key']].comment or '',
+                             before=nearby(order[max(0, index - 2):index]),
+                             after=nearby(order[index + 1:index + 3]))
+            return entries
+
+        if page is not None:
+            if not isinstance(page, dict) or type(page.get('offset')) is not int or page['offset'] < 0:
+                raise ReviewError('Invalid consistency page.')
+            group = next((group for group in result['groups'] if group['id'] == page.get('group')), None)
+            if group is not None and 'rendering' in page:
+                for rendering in group['renderings']:
+                    if rendering['text'] == page['rendering']:
+                        return {'entries': entries_at(rendering, page['offset']), 'count': len(rendering['entries'])}
+            raise ReviewError('This consistency group changed. Check again to refresh it.')
+
         for found in result['groups']:
             for rendering in found['renderings']:
-                rendering.update(count=len(rendering['entries']), entries=rendering['entries'][:100])
-                # A string alone rarely says where it is used. The developer comment and the two strings before and after it in the file let the reviewer judge whether its translation is right in its place.
-                for entry in rendering['entries']:
-                    index = position[entry['key']]
-                    entry.update(comment=english.by_key[entry['key']].comment or '', before=nearby(order[max(0, index - 2):index]), after=nearby(order[index + 1:index + 3]))
+                rendering.update(count=len(rendering['entries']), entries=entries_at(rendering, 0))
         return dict(result, loaded=bool(observations), ignored=ignored, prompt=self.discovery_prompt(folder))
 
     def discovery_prompt(self, folder):

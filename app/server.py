@@ -295,7 +295,7 @@ def make_handler(controller, connections=None, auth=None, translators=None):
                         self.stream_sync(controller.manifest.get('component', 'locales') if controller.manifest else 'locales', provider=data.get('provider', 'manual'), model=data.get('model', ''), translate_only=True)
                         return
                     elif path == '/api/consistency':
-                        self.json_response(controller.consistency())
+                        self.json_response(controller.consistency(data.get('page')))
                         return
                     elif path == '/api/open':
                         controller.open(data['target_id'])

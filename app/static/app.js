@@ -660,19 +660,20 @@ function consistencyDefault(group) {
   const keep=group.glossary?(group.preferred[0] ?? ''):(named[0]?.text ?? '');
   return {keep,replace:new Set(named.filter(item=>item.status!=='preferred' && !sameRendering(group,item.text,keep)).map(item=>item.text)),wording:new Map(),skip:new Set()};
 }
-// A close guess of what consistency.substitute() will make of `value` when `old` is replaced with `text`, to show the reviewer before anything is queued. The server computes the real proposal, and alone knows the rule for combining marks. wordRanges() finds the whole words outside tags and placeholders; a capital is passed on only at the start of a sentence.
-function replacedText(value,old,text) {
+function replacedForms(value, forms, text, protectedForms=[]) {
+  const reserved = protectedForms.flatMap(form=>wordRanges(value,[form]));
   let result='', last=0;
-  for(const [from,to] of wordRanges(value,[old])) {
+  for (const [from,to] of wordRanges(value,forms)) {
+    if (reserved.some(([start,end])=>from<end && start<to) || /^\p{M}/u.test(value.slice(to))) continue;
     const before=value.slice(0,from), trimmed=before.trimEnd(), first=value.slice(from,from+1);
+    const original=forms.find(form=>form.toLowerCase()===value.slice(from,to).toLowerCase()) || forms[0];
     const sentenceStart=!trimmed || '.!?…'.includes(trimmed.at(-1)) || before.slice(trimmed.length).includes('\n');
-    result+=value.slice(last,from)+(sentenceStart && first!==first.toLowerCase() && old.slice(0,1)===old.slice(0,1).toLowerCase()?text.slice(0,1).toUpperCase()+text.slice(1):text);
+    const capitalize=sentenceStart && first!==first.toLowerCase() && original[0]===original[0].toLowerCase();
+    result+=value.slice(last,from)+(capitalize?text.slice(0,1).toUpperCase()+text.slice(1):text);
     last=to;
   }
   return result+value.slice(last);
 }
-// A translation found by the agent can have several grammatical forms. The server replaces the longer forms first, and so does this preview.
-function replacedForms(value,forms,text) {return [...forms].sort((a,b)=>b.length-a.length).reduce((result,form)=>replacedText(result,form,text),value);}
 function showConsistency() {
   if(!consistency)return;
   const groups=consistency.groups;
@@ -693,7 +694,7 @@ function showConsistency() {
       field.value=choice.keep;
       field.onchange=()=>{
         const previous=group.renderings.find(item=>item.status!=='preferred' && sameRendering(group,item.text,choice.keep));
-        choice.keep=field.value.trim();
+        choice.keep=group.kind==='repeat'?field.value:field.value.trim();
         for(const text of [...choice.replace])if(sameRendering(group,text,choice.keep))choice.replace.delete(text);
         // The translation kept until now, when that translation is one of the listed ones and not the one the glossary prefers, becomes one to replace. The reviewer can untick it.
         if(previous && !sameRendering(group,previous.text,choice.keep))choice.replace.add(previous.text);
@@ -721,7 +722,7 @@ function showConsistency() {
         wording.append(field);
         if(example) {
           const preview=textNode('small','');preview.dir='auto';
-          preview.append(textNode('span',example.target[0],'removed'),' → ',textNode('span',replacedForms(example.target[0],item.forms,field.value.trim() || choice.keep),'added'));
+          preview.append(textNode('span',example.target[0],'removed'),' → ',textNode('span',replacedForms(example.target[0],item.forms,field.value.trim() || choice.keep,item.protected),'added'));
           wording.append(preview);
         }
         card.append(wording);
@@ -730,11 +731,10 @@ function showConsistency() {
         preview.append(textNode('span',item.text,'removed'),' → ',textNode('span',choice.keep,'added'));
         card.append(preview);
       }
-      // The strings of each translation are listed (the first 100: Workspace.consistency() sends no more), so that the reviewer chooses on what the strings say and not on the translation alone. A string of a replaced translation has a tick: unticking it leaves that one string out.
       const strings=document.createElement('details'), opened=group.id+'|'+item.text;strings.className='consistency-strings';
       strings.open=item.entries.length<=3 || consistencyOpen.has(opened);
       strings.ontoggle=()=>{if(strings.open)consistencyOpen.add(opened);else consistencyOpen.delete(opened);};
-      strings.append(textNode('summary',item.count>item.entries.length?t("Strings: {0}, the first {1} listed",item.count,item.entries.length):t("Strings: {0}",item.count)));
+      strings.append(textNode('summary',item.count>item.entries.length?t("Strings: {0} of {1} shown",item.entries.length,item.count):t("Strings: {0}",item.count)));
       for(const entry of item.entries) {
         const line=textNode('label','','consistency-string');
         if(replaced) {
@@ -759,6 +759,22 @@ function showConsistency() {
         }
         line.append(body);strings.append(line);
       }
+      if (item.entries.length<item.count) {
+        const more=textNode('button',t("Show more strings"),'quiet');
+        more.onclick=()=>act(async()=>{
+          const snapshot=consistency, offset=item.entries.length;
+          more.disabled=true;
+          try {
+            const page=await api('/api/consistency',{page:{group:group.id,rendering:item.text,offset}});
+            if (snapshot!==consistency || item.entries.length!==offset) return;
+            item.entries.push(...page.entries);
+            item.count=page.count;
+            consistencyOpen.add(opened);
+            showConsistency();
+          } finally { more.disabled=false; }
+        });
+        strings.append(more);
+      }
       card.append(strings);
     }
     return card;
@@ -777,10 +793,9 @@ function consistencyRequest() {
     const group=consistency.groups.find(item=>item.id===id);
     // For a term the glossary does not know, the server needs the term and the translations shown here to find the same group in the new download.
     const replace=[...choice.replace].filter(text=>!sameRendering(group,text,choice.keep));
-    const skip=group.renderings.filter(item=>replace.includes(item.text)).flatMap(item=>item.entries).filter(entry=>choice.skip.has(entry.key)).map(entry=>entry.key);
     const wording=Object.fromEntries(replace.filter(text=>text!==null && choice.wording.get(text)?.trim()).map(text=>[text,choice.wording.get(text).trim()]));
-    const queued=group.renderings.filter(item=>replace.includes(item.text)).reduce((total,item)=>total+item.count-item.entries.filter(entry=>choice.skip.has(entry.key)).length,0);
-    return {id,keep:choice.keep,replace,skip,queued,...(group.kind==='term'?{with:wording}:{}),...(group.kind==='term' && !group.glossary?{term:group.source,renderings:group.renderings.flatMap(item=>item.forms)}:{})};
+    const keys=group.renderings.filter(item=>replace.includes(item.text)).flatMap(item=>item.entries).filter(entry=>!choice.skip.has(entry.key)).map(entry=>entry.key);
+    return {id,keep:choice.keep,replace,keys,queued:keys.length,...(group.kind==='term'?{with:wording}:{}),...(group.kind==='term' && !group.glossary?{term:group.source,renderings:group.renderings.flatMap(item=>item.forms)}:{})};
   }).filter(choice=>choice.keep && choice.queued);
 }
 function updateConsistency() {

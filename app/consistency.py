@@ -1,10 +1,11 @@
 """Find English text and terms translated in several ways, and turn the reviewer's choice of one rendering into problems to review."""
+from collections import Counter
 import json
 import os
 import re
 import unicodedata
 
-from core import UNTRANSLATABLE, digest, forms, prose, tokens
+from core import digest, forms, prose, untranslatable_spans
 from glossary import contains, term_matches, variants
 
 OBSERVATION_FIELDS = ('term', 'rendering', 'key')
@@ -13,6 +14,7 @@ MAX_OBSERVATIONS = 2000
 MAX_TERMS = 300
 MAX_RENDERINGS = 50
 MAX_TEXT = 200
+PAGE_SIZE = 100
 REPEAT = {'code': 'repeat', 'name': 'Inconsistent translation', 'description': 'The same English text has another translation elsewhere, and the reviewer chose which one to keep.'}
 TERM = {'code': 'term', 'name': 'Inconsistent term', 'description': 'This string renders a term in a way the reviewer chose to replace.'}
 
@@ -123,7 +125,13 @@ def term_groups(english, target, terms, glossary=True, language=''):
             if not glossary:
                 for word, first in families(term['preferred']).items():
                     forms.setdefault(first, []).append(word)
-            result.append(group('term', term['source'][0], glossary, found, term['preferred'] if glossary else (), forms))
+            grouped = group('term', term['source'][0], glossary, found, term['preferred'] if glossary else (), forms)
+            candidates = variants(term['preferred'] + term['forbidden'], language) if glossary else term['preferred']
+            for item in grouped['renderings']:
+                selected = {word.casefold() for word in item['forms']}
+                item['protected'] = [word for word in candidates if word.casefold() not in selected and
+                                     any(len(word) > len(form) and whole_word(form).search(word) for form in item['forms'])]
+            result.append(grouped)
     return result
 
 
@@ -175,34 +183,43 @@ def groups(english, target, glossary, observations=(), language='', chosen=None)
             'discarded': discarded}
 
 
-def substitute(text, old, new):
-    word = whole_word(old)
+def substitute(text, old, new, protected=()):
+    old_forms = sorted([old] if isinstance(old, str) else old, key=len, reverse=True)
+    alternatives = '|'.join('(' + re.escape(form) + ')' for form in old_forms)
+    word = re.compile(r'(?<!\w)(?:' + alternatives + r')(?!\w)', re.I)
+    exclusions = [whole_word(form) for form in protected]
 
-    def replace(offset, match):
-        # In scripts such as Devanagari, a combining mark right after the match belongs to the same word. The match is then only part of a word and is left alone.
+    def replace(offset, match, reserved):
+        if any(start < match.end() and match.start() < stop for start, stop in reserved):
+            return match.group(0)
+        # A combining mark next to the match can be part of the same word.
         following = match.string[match.end():match.end() + 1]
         if following and unicodedata.category(following).startswith('M'):
             return match.group(0)
-        # The replacement keeps the case the reviewer gave it, except at the start of a sentence, where a capitalised occurrence of a rendering that is itself written in lowercase passes its capital on. Elsewhere a capital is a choice of the old wording, as in "Record Mondial", and "du monde" must not become "Du monde".
         before = text[:offset + match.start()]
         sentence_start = not before.strip() or before.rstrip()[-1] in '.!?\u2026' or '\n' in before[len(before.rstrip()):]
-        if sentence_start and match.group(0)[:1].isupper() and old[:1].islower():
+        original = old_forms[match.lastindex - 1]
+        if sentence_start and match.group(0)[:1].isupper() and original[:1].islower():
             return new[:1].upper() + new[1:]
         return new
 
-    # UNTRANSLATABLE spans are copied unchanged and act as word boundaries, the way prose() blanks them for the terminology checks.
+    # A technical span is copied untouched and acts as a word boundary.
     parts, start = [], 0
-    for span in list(UNTRANSLATABLE.finditer(text)) + [None]:
-        end = span.start() if span else len(text)
-        parts.append(word.sub(lambda match, offset=start: replace(offset, match), text[start:end]))
-        if span:
-            parts.append(span.group(0))
-            start = span.end()
+    for end, after in [*untranslatable_spans(text), (len(text), len(text))]:
+        prose_part = text[start:end]
+        reserved = [match.span() for pattern in exclusions for match in pattern.finditer(prose_part)]
+        parts.append(word.sub(lambda match: replace(start, match, reserved), prose_part))
+        parts.append(text[end:after])
+        start = after
     return ''.join(parts)
 
 
+def technical_tokens(text):
+    return Counter(text[start:end] for start, end in untranslatable_spans(text))
+
+
 def fixed(values, changes):
-    # A change is None (no fix possible), ('repeat', translation) or ('term', forms of the replaced rendering, new).
+    # A change is None (no fix possible), ('repeat', translation) or ('term', forms of the replaced rendering, new, protected forms).
     if None in changes or len(changes) > 1 and any(change[0] == 'repeat' for change in changes):
         return None
     result = list(values)
@@ -210,16 +227,14 @@ def fixed(values, changes):
         if change[0] == 'repeat':
             result = [change[1]]
             continue
-        replaced = result
-        # Longer forms first, so that a form which is the beginning of another one does not match inside it.
-        for form in sorted(change[1], key=len, reverse=True):
-            replaced = [substitute(value, form, change[2]) for value in replaced]
+        _, old, new, protected = change
+        replaced = [substitute(value, old, new, protected) for value in result]
         # A plural form can hold another inflection of the term, which substitute() does not find. A fix that replaces the term in some forms only would be worse than no fix.
         if any(before == after for before, after in zip(result, replaced)):
             return None
         result = replaced
     if result != values and len(result) == len(values) and all(
-            tokens(UNTRANSLATABLE, before) == tokens(UNTRANSLATABLE, after) for before, after in zip(values, result)):
+            technical_tokens(before) == technical_tokens(after) for before, after in zip(values, result)):
         return result
     return None
 
@@ -228,6 +243,9 @@ def valid_choice(choice, found):
     if not isinstance(choice, dict) or not isinstance(choice.get('id'), str) or choice['id'] not in found:
         return None
     current, keep, replace = found[choice['id']], choice.get('keep'), choice.get('replace')
+    keys = choice.get('keys', [])
+    if not isinstance(keys, list) or not all(isinstance(key, str) for key in keys):
+        return None
     if not isinstance(replace, list) or not all(text is None or isinstance(text, str) for text in replace):
         return None
     if current['kind'] == 'repeat':
@@ -238,7 +256,7 @@ def valid_choice(choice, found):
 
 
 def problems(found, choices):
-    """Apply the reviewer's choices to the groups `found`. A choice is {'id': group id, 'keep': the translation to keep, 'replace': [translations to replace, None for the entries with none of the listed translations], 'with': optional {replaced translation of a term: the text to put in its place, when that text is not the kept translation}, 'skip': optional [keys of the entries to leave out]}. Returns 'problems': {entry key: {'problems': [...], 'fix': [forms] when a replacement is possible}}, 'applied': the choices that matched a group, each with the kind, source and glossary flag of that group, and 'unknown': the number of choices that match no group or are malformed."""
+    """Apply the reviewer's choices to the groups `found`. A choice is {'id': group id, 'keep': the translation to keep, 'replace': [translations to replace, None for the entries with none of the listed translations], 'with': optional {replaced translation of a term: the text to put in its place, when that text is not the kept translation}, 'keys': selected preview entry keys, 'skip': optional [keys of the entries to leave out]}. Returns 'problems': {entry key: {'problems': [...], 'fix': [forms] when a replacement is possible}}, 'applied': the choices that matched a group, each with the kind, source and glossary flag of that group, and 'unknown': the number of choices that match no group or are malformed."""
     if not isinstance(choices, list):
         return {'problems': {}, 'applied': [], 'unknown': 1}
     found = {current['id']: current for current in found}
@@ -250,7 +268,8 @@ def problems(found, choices):
             continue
         current, keep, replace, wording = checked
         skipped = {entry_key for entry_key in choice.get('skip', []) if isinstance(entry_key, str)} if isinstance(choice.get('skip'), list) else set()
-        applied.append({'kind': current['kind'], 'source': current['source'], 'glossary': current['glossary'], 'keep': keep, 'replace': replace})
+        selected = set(choice['keys']) if 'keys' in choice else None
+        used = []
         for item in current['renderings']:
             text = item['text']
             # The preferred rendering of a glossary term is what the glossary asks for, so that rendering is never replaced.
@@ -265,14 +284,18 @@ def problems(found, choices):
             elif text.casefold() == wording.get(text, keep).casefold():
                 continue
             else:
-                problem, change = dict(TERM, detail=f'{text} → {wording.get(text, keep)}'), ('term', item['forms'], wording.get(text, keep))
+                problem, change = dict(TERM, detail=f'{text} → {wording.get(text, keep)}'), ('term', item['forms'], wording.get(text, keep), item.get('protected', []))
             for entry in item['entries']:
-                if entry['key'] in skipped:
+                if entry['key'] in skipped or (selected is not None and entry['key'] not in selected):
                     continue
+                used.append(text)
                 fields = pending.setdefault(entry['key'], {'target': entry['target'], 'problems': [], 'changes': []})
                 if problem not in fields['problems']:
                     fields['problems'].append(problem)
                     fields['changes'].append(change)
+        if used:
+            applied.append({'kind': current['kind'], 'source': current['source'], 'glossary': current['glossary'],
+                            'keep': keep, 'replace': list(dict.fromkeys(used))})
     result = {}
     for entry_key, fields in pending.items():
         result[entry_key] = {'problems': fields['problems']}

@@ -64,6 +64,9 @@ class ConsistencySessionTests(unittest.TestCase):
                 for context, english, rendering in (('sign', 'Each competitor signs.', 'competidor'), ('ask', 'A competitor may ask.', 'participante'), ('wait', 'The competitor waits for %{name}.', 'concursante'))]
 
     def fix(self, choices):
+        if isinstance(choices, list):
+            keys = list(self.workspace.review.original.by_key)
+            choices = [dict(choice, keys=choice.get('keys', keys)) for choice in choices]
         return self.workspace.sync(mode='consistency', choices=choices)
 
     def test_a_text_with_two_translations_is_listed_with_its_counts(self):
@@ -81,6 +84,44 @@ class ConsistencySessionTests(unittest.TestCase):
         self.assertEqual(self.workspace.fix_proposals()['entries'][0]['proposed'], ['Guardar'])
         self.workspace.accept_fixes('repeat', 0)
         self.assertEqual(self.workspace.review.approved_keys(), [entry_key('dialog')])
+
+    def test_apply_only_queues_selected_unchanged_entries(self):
+        target = polib.pofile(catalog(True))
+        target.find('Save', msgctxt='toolbar').msgstr = 'Salvar'
+        self.client.download.return_value = downloads(str(target), catalog(False))
+        self.fix([dict(SAVE, keys=[entry_key('dialog')])])
+        self.workspace.fix_proposals()
+        self.workspace.accept_fixes('repeat', 0)
+        self.assertEqual(self.workspace.review.approved_keys(), [entry_key('dialog')])
+
+    def test_selected_entry_that_changed_is_left_out(self):
+        english, target = (polib.pofile(catalog(translated)) for translated in (False, True))
+        for po, value in ((english, 'Save'), (target, 'Salvar')):
+            po.append(polib.POEntry(msgctxt='secondary', msgid='Save', msgstr=value))
+        self.client.download.return_value = downloads(str(target), str(english))
+        self.workspace.sync()
+        secondary = key(polib.POEntry(msgctxt='secondary', msgid='Save'))
+        target.find('Save', msgctxt='secondary').msgstr = 'Guardar'
+        self.client.download.return_value = downloads(str(target), str(english))
+        state = self.fix([dict(SAVE, keys=[entry_key('dialog'), secondary])])
+        self.assertEqual([item['key'] for item in self.workspace.work['entries']], [entry_key('dialog')])
+        self.assertTrue(any(warning.startswith('1 selected strings changed') for warning in state['workspace']['warnings']))
+
+    def test_large_rendering_can_page_to_the_remaining_strings(self):
+        english, target = (polib.pofile(catalog(translated)) for translated in (False, True))
+        for index in range(101):
+            for po, value in ((english, 'Save'), (target, 'Salvar')):
+                po.append(polib.POEntry(msgctxt=f'additional-{index}', msgid='Save', msgstr=value))
+        self.client.download.return_value = downloads(str(target), str(english))
+        self.workspace.sync()
+        group = self.workspace.consistency()['groups'][0]
+        rendering = next(item for item in group['renderings'] if item['text'] == 'Salvar')
+        self.assertEqual((len(rendering['entries']), rendering['count']), (100, 102))
+        page = self.workspace.consistency({'group': group['id'], 'rendering': 'Salvar', 'offset': 100})
+        self.assertEqual([item['context'] for item in page['entries']], ['additional-99', 'additional-100'])
+        selected = page['entries'][0]['key']
+        self.fix([dict(SAVE, keys=[selected])])
+        self.assertEqual([item['key'] for item in self.workspace.work['entries']], [selected])
 
     def test_agent_observations_name_entries_by_context_and_english_and_unconfirmed_ones_are_left_out(self):
         self.observe(self.competitor_observations() + [{'term': 'competitor', 'rendering': 'jugador', 'context': 'sign', 'source': 'Each competitor signs.'}, {'term': 'competitor', 'rendering': 'competidor', 'context': 'missing', 'source': 'Nothing'}, 'junk'])

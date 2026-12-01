@@ -262,6 +262,15 @@ class ContainedRenderingTests(unittest.TestCase):
         result = problems([found], [{'id': found['id'], 'keep': 'delegado de la WCA', 'replace': ['delegado']}])
         self.assertEqual({key: fields.get('fix') for key, fields in result['problems'].items()}, {self.keys['d2']: ['Hay un delegado de la WCA presente.']})
 
+    def test_replacement_keeps_the_longer_phrase_in_a_mixed_string(self):
+        english, target, keys = catalogs(('mixed', 'A Delegate is present.', 'Hay un delegado junto al delegado de la WCA.'))
+        glossary = [{'source': ['Delegate'], 'preferred': ['delegado de la WCA'], 'forbidden': ['delegado']}]
+        found = groups(english, target, glossary)['groups'][0]
+        choice = {'id': found['id'], 'keep': 'delegado de la WCA', 'replace': ['delegado']}
+        result = problems([found], [choice])
+        self.assertEqual(result['problems'][keys['mixed']]['fix'],
+                         ['Hay un delegado de la WCA junto al delegado de la WCA.'])
+
     def test_a_forbidden_word_inside_the_preferred_phrase_is_not_a_forbidden_use(self):
         glossary = [{'source': ['Delegate'], 'preferred': ['delegado de la WCA'], 'forbidden': ['delegado']}]
         found = groups(self.english, self.target, glossary)['groups'][0]
