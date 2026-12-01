@@ -650,8 +650,10 @@ When finished, tell me: “Return to the interface, click Load proposals and rev
         current = self.review.document['decisions'].get(entry_key, {'status': 'pending'})
         all_marked = all(identifier in updated for identifier in marks)
         reject = marked and all_marked and item['reasons'] == ['problems'] and current == {'status': 'pending'}
+        # Older sessions recorded a rejected decision without the marker.
+        legacy_rejection = current == {'status': 'rejected'} and all(identifier in records for identifier in marks)
         reopen = not marked and problem_id in records and (
-            current.get('check_exemption') or
+            current.get('check_exemption') or legacy_rejection or
             current['status'] in ('accepted', 'edited') and self.review.chosen(entry_key, current) == item['original']
         )
         decision = {'status': 'rejected'} if reject else {'status': 'pending'} if reopen else None
