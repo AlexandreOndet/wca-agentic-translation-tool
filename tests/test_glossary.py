@@ -88,6 +88,31 @@ class GlossaryTests(unittest.TestCase):
             review.decide(review.changed[0], {'status': 'accepted'}, 0)
             return [w for w in review.validate_export(1)['warnings'] if w['code'] in ('preferred_term', 'forbidden_term')]
 
+    def test_terms_inside_links_tags_and_placeholders_are_ignored(self):
+        glossary = [term('venue', 'sede', ['local']), term('regulations', 'reglamento')]
+        for source, target in (('%{room} in %{venue}', '%{room} en %{venue}'),
+                               ('See <a href="https://x.org/regulations/">this page</a>', 'Mirá <a href="https://x.org/regulations/">esta página</a>'),
+                               ('Read [this](regulations:article:A)', 'Leé [esto](regulations:article:A)'),
+                               ('Open https://x.org/local/venue now', 'Abrí https://x.org/local/venue ahora'),
+                               ('See <0>x.org/regulations/2003</0>', 'Mirá <0>x.org/regulations/2003</0>')):
+            with self.subTest(source):
+                self.assertEqual(self.terminology_report(source, target, glossary), [])
+        warnings = self.terminology_report('The venue is at https://x.org/venue', 'El local está en https://x.org/venue', glossary)
+        self.assertEqual([w['code'] for w in warnings], ['forbidden_term', 'preferred_term'])
+        self.assertEqual([(w['source_terms'], w.get('target_terms')) for w in warnings], [(['venue'], ['local']), (['venue'], None)])
+        # The preferred word "sede" occurs only inside the URL https://x.org/sede, which does not count as using the word, so a preferred_term warning is expected.
+        warnings = self.terminology_report('The venue is open', 'Está abierto: https://x.org/sede', glossary)
+        self.assertEqual([w['code'] for w in warnings], ['preferred_term'])
+
+    def test_markdown_destinations_do_not_mask_visible_prose(self):
+        glossary = [term('venue', 'sede')]
+        source = 'Read [this](https://x.org/Event_(2026_(final))/venue "Title (draft)")'
+        target = 'Leé [esto](https://x.org/Event_(2026_(final))/venue "Title (draft)")'
+        self.assertEqual(self.terminology_report(source, target, glossary), [])
+        warnings = self.terminology_report('Enter [details]: venue and date.', 'Ingresá los datos.', glossary)
+        self.assertEqual([item['code'] for item in warnings], ['preferred_term'])
+        self.assertEqual(self.terminology_report('Read [this][link].\n\n[link]: /venue', 'Leé [esto][link].\n\n[link]: /venue', glossary), [])
+
     def test_specific_profile_label_overrides_generic_solves(self):
         glossary = [term('solves', 'resoluciones'), term('Completed Solves', 'Soluciones completadas')]
         self.assertEqual(self.terminology_report('Completed Solves', 'Soluciones completadas', glossary), [])

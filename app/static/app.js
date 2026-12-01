@@ -179,32 +179,104 @@ function diff(a, b) {
   }
   return [old, proposed];
 }
-function diffText(parts, className) { const box = textNode('div','','text'); for (const part of parts) box.append(textNode('span',part.text,part.changed ? className : '')); return box; }
-// diff() returns the old and the new token lists separately. Unchanged tokens appear in both lists in the same order, so one pass merges the lists into a single text that shows each removed and added token where it occurs.
-function inlineDiff(a, b) {
-  const [old, proposed] = diff(a, b), box = textNode('div','','text'); let j = 0;
-  for (const part of old) {
-    if (part.changed) { box.append(textNode('span',part.text,'removed')); continue; }
-    while (proposed[j].changed) box.append(textNode('span',proposed[j++].text,'added'));
-    box.append(part.text); j++;
+function diffText(parts, className, words=[]) {
+  const value = parts.filter(part => !part.removed).map(part => part.text).join('');
+  const box = textNode('div','','text'), ranges = wordRanges(value, words);
+  let at = 0, range = 0;
+  for (const part of parts) {
+    if (part.removed) {
+      box.append(textNode('span',part.text,'removed'));
+      continue;
+    }
+    const style = part.changed ? className : '';
+    const end = at + part.text.length;
+    let cursor = at;
+    while (range < ranges.length && ranges[range][0] < end) {
+      const [start, stop] = ranges[range];
+      const from = Math.max(at, start), to = Math.min(end, stop);
+      if (cursor < from) box.append(textNode('span',value.slice(cursor,from),style));
+      box.append(textNode('span',value.slice(from,to),style ? style+' flag' : 'flag'));
+      cursor = to;
+      if (stop > end) break;
+      range++;
+    }
+    if (cursor < end) box.append(textNode('span',value.slice(cursor,end),style));
+    at = end;
   }
-  for (; j<proposed.length; j++) box.append(textNode('span',proposed[j].text,'added'));
   return box;
 }
+function inlineDiff(a, b, words=[]) {
+  const [old, proposed] = diff(a, b), parts = [];
+  let j = 0;
+  for (const part of old) {
+    if (part.changed) {
+      parts.push({...part,removed:true});
+      continue;
+    }
+    while (proposed[j].changed) parts.push(proposed[j++]);
+    parts.push(proposed[j++]);
+  }
+  return diffText(parts.concat(proposed.slice(j)), 'added', words);
+}
 function flagLabel(flag) { return `${flag.term} → ${flag.replacement.join(' / ')}`; }
-function flagText(value, flags, label) {
-  const box = textNode('div','','text');
-  if (label) box.append(textNode('div',label,'plural-label'));
-  const terms = flags.map(flag => flag.term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
-  const pattern = terms.length && new RegExp(`(?<![\\p{L}\\p{N}_])(${terms.join('|')})(?![\\p{L}\\p{N}_])`,'giu');
-  let last = 0;
-  for (const match of pattern ? value.matchAll(pattern) : []) {
-    box.append(value.slice(last, match.index));
-    const flag = flags.find(item => item.term.toLocaleLowerCase() === match[0].toLocaleLowerCase()) || flags[0];
-    const mark = textNode('mark',match[0],'flag'); mark.title = t("Glossary: {0}", flagLabel(flag)); box.append(mark);
-    last = match.index + match[0].length;
+// Keep destination balancing in sync with markdown_link_end() in core.py.
+function markdownLinkEnd(value, start) {
+  let depth = 1, delimiter = '';
+  for (let index=start; index<value.length; index++) {
+    const char = value[index];
+    if (char === '\r' || char === '\n') break;
+    if (char === '\\') {
+      index++;
+      continue;
+    }
+    if (delimiter) {
+      if (char === delimiter) delimiter = '';
+    } else if (char === '<' && !value.slice(start,index).trim()) {
+      delimiter = '>';
+    } else if ((char === '"' || char === "'") && depth === 1 && index > start && /[ \t]/.test(value[index-1])) {
+      delimiter = char;
+    } else if (char === '(') {
+      depth++;
+    } else if (char === ')' && --depth === 0) {
+      return index+1;
+    }
+  }
+  return null;
+}
+function untranslatableRanges(value) {
+  const ranges = [];
+  let end = 0;
+  for (const match of value.matchAll(new RegExp(state.untranslatable,'gu'))) {
+    if (match.index < end) continue;
+    const next = match.index+match[0].length;
+    const stop = match[0] === '](' ? markdownLinkEnd(value,next) : next;
+    if (stop === null) continue;
+    end = stop;
+    ranges.push([match.index,end]);
+  }
+  return ranges;
+}
+function wordRanges(value, words) {
+  const terms = [...words].sort((a,b) => b.length-a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  if (!terms.length) return [];
+  const blanked = untranslatableRanges(value);
+  return [...value.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])(${terms.join('|')})(?![\\p{L}\\p{N}_])`,'giu'))].map(match => [match.index, match.index+match[0].length]).filter(([from,to]) => !blanked.some(([start,end]) => from<end && start<to));
+}
+function markedText(value, words, className, title) {
+  const box = textNode('div','',className); let last = 0;
+  for (const [from,to] of wordRanges(value, words)) {
+    box.append(value.slice(last, from));
+    const mark = textNode('mark',value.slice(from,to),'flag'); if (title) mark.title = title(mark.textContent); box.append(mark);
+    last = to;
   }
   box.append(value.slice(last));
+  return box;
+}
+// issueWords() collects the words that the open terminology warnings of one entry are about: field is 'source_terms' for the English or 'target_terms' for the translation (see issue() in core.py). For a translation, callers pass only the warnings of the plural form being shown, because each terminology warning is about one form (its `form` field).
+function issueWords(issues, field) { return [...new Set(issues.filter(item => item.severity!=='dismissed').flatMap(item => item[field] || []))]; }
+function flagText(value, flags, label) {
+  const box = markedText(value, flags.map(flag => flag.term), 'text', word => t("Glossary: {0}", flagLabel(flags.find(item => item.term.toLocaleLowerCase() === word.toLocaleLowerCase()) || flags[0])));
+  if (label) box.prepend(textNode('div',label,'plural-label'));
   return box;
 }
 function editorValues() { return [...document.querySelectorAll('.edit-form')].map(el => el.value); }
@@ -214,10 +286,17 @@ function renderEntry() {
   store(positionKey(),e.key);
   $('position').textContent = t("CHANGE {0} OF {1}", state.entries.indexOf(e)+1, state.entries.length);
   $('context').textContent = e.context || t("No context"); $('status').textContent = t(labels[e.decision.status]) + (e.conflict ? t(" · Conflict") : '');
+  if (reviewIssues && (reviewIssues.key!==e.key || reviewIssues.session!==state.workspace?.revision)) reviewIssues=null;
+  $('entry-issues').hidden = !reviewIssues?.issues.length;
+  $('entry-issues').replaceChildren(textNode('p',t("Found by the last download check."),'legend'), ...(reviewIssues?.issues || []).map(issueRow));
   $('source').replaceChildren();
   const previous = e.previous_source && JSON.stringify(e.previous_source) !== JSON.stringify(e.source) ? e.previous_source : null;
   if (previous) $('source').append(textNode('p',t("Changes since the previous English."),'legend'));
-  e.source.forEach((value,i) => { if (e.source.length>1) $('source').append(textNode('div',i===0?t("Singular"):t("Plural"),'plural-label')); $('source').append(previous ? inlineDiff(previous[i] ?? '',value) : textNode('div',value,'text')); });
+  const sourceTerms = issueWords(reviewIssues?.issues || [],'source_terms');
+  e.source.forEach((value,i) => {
+    if (e.source.length>1) $('source').append(textNode('div',i===0?t("Singular"):t("Plural"),'plural-label'));
+    $('source').append(previous ? inlineDiff(previous[i] ?? '',value,sourceTerms) : markedText(value,sourceTerms,'text'));
+  });
   $('reference-panel').hidden = !e.reference;
   $('use-reference').hidden = !e.reference;
   $('use-reference').replaceChildren(t("Use {0}", state.workspace?.reference?.language_name || '') + ' ', textNode('kbd','U'));
@@ -234,7 +313,7 @@ function renderEntry() {
     const comparison = textNode('div','','comparison');
     const oldBox = textNode('section','','translation'), newBox = textNode('section','','translation proposal');
     oldBox.append(textNode('h3',fromReference ? t("Reference · {0}", state.workspace.reference.language) : t("Original translation")), diffText(before,'removed'));
-    newBox.append(textNode('h3',e.decision.status==='edited' || e.decision.draft ? t("Your version") : t("Proposal")), diffText(after,'added'));
+    newBox.append(textNode('h3',e.decision.status==='edited' || e.decision.draft ? t("Your version") : t("Proposal")), diffText(after,'added',issueWords((reviewIssues?.issues || []).filter(item => item.form===i),'target_terms')));
     comparison.append(oldBox,newBox); $('forms').append(comparison);
   });
   $('forms').append(textNode('p',t("Green: added text · Red strikethrough: removed text."),'legend'));
@@ -695,6 +774,9 @@ $('chatgpt-connect').onclick=()=>act(async()=>{
 });
 const exportDrafts=new Map(), exportExpanded=new Set();
 let exportReport, exportBusy=false;
+// reviewIssues holds the errors and warnings of the download-dialog card whose "Go to review" button was clicked, without the dismissed ones, so that the review screen can say why the entry was flagged. renderEntry() shows them in #entry-issues while that entry stays selected and state.workspace.revision stays the same. An entry has the same key in the session of another language, so without the revision test the warnings of one session would show on that entry in the other session. The server changes state.workspace.revision whenever a session switch, a sync or loading proposals opens a session. openExport() clears reviewIssues, because opening the download dialog runs the checks again.
+// shortcut: reviewIssues is not checked again after an edit, so #entry-issues can show a warning that the edit already fixed. Rebuild reviewIssues from /api/validate-export after each saved decision if the outdated warning confuses reviewers.
+let reviewIssues=null;
 function updateDownload() {
   $('download').disabled=exportBusy || !!exportReport?.errors.length || exportDrafts.size>0;
   document.querySelectorAll('#validation button,#validation textarea').forEach(field=>{field.disabled=exportBusy;});
@@ -709,11 +791,17 @@ async function changeDismissal(item,dismissed,button) {
   try {
     await flush();
     await mutate('/api/dismiss-check',{issue_id:item.id,dismissed});
+    if(!exportDrafts.has(item.key))exportExpanded.delete(item.key);
     await refreshExport();
   } finally {
     exportBusy=false;updateDownload();
     if(button.isConnected)button.textContent=dismissed?t("Dismiss"):t("Restore");
   }
+}
+function issueRow(item) {
+  const row=textNode('div','',`validation-issue ${item.severity}`);row.dataset.issue=item.id;
+  row.append(textNode('p',`${item.severity==='dismissed'?t("Dismissed"):item.severity==='error'?'Error':t("Warning")}: ${localizeIssueMessage(item)}`));
+  return row;
 }
 function validation(result) {
   const counts=result.counts;
@@ -729,20 +817,23 @@ function validation(result) {
     const card=textNode('section','','validation-card');card.dataset.key=entryKey || '';
     if(entry)card.append(textNode('h3',entry.context || entry.source[0]));
     for(const item of issues) {
-      const row=textNode('div','',`validation-issue ${item.severity}`);row.dataset.issue=item.id;
-      row.append(textNode('p',`${item.severity==='dismissed'?t("Dismissed"):item.severity==='error'?'Error':t("Warning")}: ${localizeIssueMessage(item)}`));
+      const row=issueRow(item);
       if(item.dismissible){const dismiss=textNode('button',item.severity==='dismissed'?t("Restore"):t("Dismiss"));dismiss.className='dismiss-check';dismiss.onclick=()=>act(()=>changeDismissal(item,item.severity!=='dismissed',dismiss));row.append(dismiss);}
       card.append(row);
     }
     if(entry) {
+      const values=exportDrafts.get(entryKey) || entry.decision.draft || (entry.decision.status==='edited'?entry.decision.values:entry.proposed);
+      entry.source.forEach(source=>card.append(markedText(source,issueWords(issues,'source_terms'),'text export-source')));
+      if(!exportExpanded.has(entryKey))values.forEach((value,index)=>{
+        if(values.length>1)card.append(textNode('div',t("Form {0}", entry.plural_forms?.[index] || index),'plural-label'));
+        const target=markedText(value,issueWords(issues.filter(item=>item.form===index),'target_terms'),'text export-target');target.dir='auto';card.append(target);
+      });
       const actions=textNode('div','','actions');
       const correct=textNode('button',t("Correct here"));correct.className='correct-check';correct.hidden=exportExpanded.has(entryKey);correct.onclick=()=>{exportExpanded.add(entryKey);validation(exportReport);};
-      const review=textNode('button',t("Go to review"),'quiet');review.onclick=()=>act(async()=>{await closeExport();$('filter').value='all';$('search').value='';await select(entryKey);});
+      const review=textNode('button',t("Go to review"),'quiet');review.onclick=()=>act(async()=>{await closeExport();$('filter').value='all';$('search').value='';reviewIssues={key:entryKey,session:state.workspace?.revision,issues:issues.filter(item=>item.severity!=='dismissed')};await select(entryKey);});
       actions.append(correct,review);card.append(actions);
       if(exportExpanded.has(entryKey)) {
         const editor=textNode('div','','export-editor');
-        entry.source.forEach(source=>editor.append(textNode('div',source,'text export-source')));
-        const values=exportDrafts.get(entryKey) || entry.decision.draft || (entry.decision.status==='edited'?entry.decision.values:entry.proposed);
         const fields=[];
         values.forEach((value,index)=>{
           const label=textNode('label',values.length>1?t("Form {0}", entry.plural_forms?.[index] || index):t("Translation"));
@@ -777,7 +868,12 @@ async function closeExport() {
 function openExport() {
   return act(async()=>{
     await flush();$('confirm-pending').checked=false;$('confirm-warnings').checked=false;
-    await refreshExport();$('export-dialog').showModal();
+    await refreshExport();
+    if (reviewIssues) {
+      reviewIssues=null;
+      renderEntry();
+    }
+    $('export-dialog').showModal();
   });
 }
 $('export').onclick=openExport;

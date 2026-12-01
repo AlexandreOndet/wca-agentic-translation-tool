@@ -271,6 +271,12 @@ class WorkspaceTests(unittest.TestCase):
         self.client.download_reference.return_value={'target':reference_target,'glossary':None,'metadata':{'language':{'name':'French'}}}
         return self.workspace.sync(reference='fr')
 
+    def test_reference_flags_ignore_a_word_that_only_occurs_in_a_link(self):
+        self.reference_sync(fixture('Salut https://x.org/bonjour %s').replace('#, fuzzy\n',''))
+        item=self.workspace.work['entries'][0]
+        self.assertEqual(item['reference'],['Salut https://x.org/bonjour %s'])
+        self.assertEqual(item['reference_flags'],[])
+
     def test_reference_language_adds_text_flags_and_proposals(self):
         state=self.reference_sync(fixture('Bonjour %s').replace('#, fuzzy\n',''))
         self.client.download_reference.assert_called_once_with('fr')

@@ -10,7 +10,7 @@ async function click(id){await evaluate(`document.getElementById(${JSON.stringif
 function assert(value,message){if(!value)throw new Error(message);}
 try {
  await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url:base});
- await wait("typeof state!=='undefined' && state && !catalogBusy()");
+ await wait("typeof state!=='undefined' && state && connectionState && !catalogBusy() && !document.getElementById('sync').disabled");
  assert(await evaluate("document.documentElement.lang==='en' && document.querySelector('h1').textContent==='AI proposes. You choose the words.'"),'English is the default');
  assert(await evaluate("document.getElementById('search').placeholder.includes('delegate') && document.getElementById('ui-en').getAttribute('aria-pressed')==='true'"),'English attributes and accessible selection');
  // Connection loading can finish after state is available and before catalogs start.

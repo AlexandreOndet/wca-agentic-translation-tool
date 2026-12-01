@@ -163,6 +163,65 @@ class Catalog:
 PLACEHOLDER = re.compile(r'%%|%\{[^{}]+\}|%\([^)]+\)[#0+\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[a-zA-Z]|%(?:\d+\$)?[#0+\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa]|\{\{[^{}]+\}\}|(?<!\{)\{[a-zA-Z_\d][^{}\n]*\}(?!\})')
 FORMAT_PLACEHOLDER = re.compile(PLACEHOLDER.pattern.replace('[#0+\\-]*', '[#0 +\\-]*'))
 TECHNICAL = re.compile(r'\]\(([^)]+)\)|https?://[^\s<>\)\]]+|</?[A-Za-z][^>]*>|\[[^\]\n]+\]:\s*\S+')
+# The browser uses the same token pattern and balances Markdown destinations
+# separately, as we do here. TECHNICAL still serves export and engine checks.
+BARE_ADDRESS = r'(?<![\w@.])(?:[A-Za-z\d-]+\.)+[A-Za-z]{2,}/[^\s<>)\]]*'
+LINK_DEFINITION = r"""(?<![^\n]) {0,3}\[(?:\\.|[^\[\]\\\r\n])+\]:[ \t]*(?:<[^<>\r\n]+>|[^\s<>]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?[ \t]*(?=\r?(?:\n|$))"""
+UNTRANSLATABLE = re.compile(
+    LINK_DEFINITION + r'|\]\(|https?://[^\s<>)\]]+|</?[A-Za-z][^>]*>|'
+    + PLACEHOLDER.pattern + '|' + BARE_ADDRESS
+)
+
+
+def markdown_link_end(text, start):
+    """End of a Markdown destination and optional title, starting after ](."""
+    depth, delimiter, index = 1, '', start
+    while index < len(text):
+        char = text[index]
+        if char in '\r\n':
+            break
+        if char == '\\':
+            index += 2
+            continue
+        if delimiter:
+            if char == delimiter:
+                delimiter = ''
+        elif char == '<' and not text[start:index].strip():
+            delimiter = '>'
+        elif char in "\"'" and depth == 1 and index > start and text[index - 1] in ' \t':
+            delimiter = char
+        elif char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    return None
+
+
+def untranslatable_spans(text):
+    end = 0
+    for match in UNTRANSLATABLE.finditer(text):
+        if match.start() < end:
+            continue
+        if match.group() == '](':
+            link_end = markdown_link_end(text, match.end())
+            if link_end is None:
+                continue
+            end = link_end
+        else:
+            end = match.end()
+        yield match.start(), end
+
+
+def prose(text):
+    parts, cursor = [], 0
+    for start, end in untranslatable_spans(text):
+        parts.extend((text[cursor:start], ' '))
+        cursor = end
+    parts.append(text[cursor:])
+    return ''.join(parts)
 
 
 def tokens(pattern, value):
@@ -311,12 +370,18 @@ class Review:
             decision = self.document['decisions'].get(entry_key, {'status': 'pending'})
             counts[decision['status']] += 1
             items.append({'key': entry_key, 'context': entry.msgctxt or '', 'source': [entry.msgid] + ([entry.msgid_plural] if entry.msgid_plural else []), 'original': forms(entry), 'proposed': forms(self.proposed.by_key[entry_key]), 'current': forms(self.recent.by_key[entry_key]) if self.recent else None, 'decision': decision, 'conflict': self.conflict(entry_key, decision), 'comment': entry.comment, 'translator_comment': entry.tcomment, 'references': entry.occurrences, 'flags': entry.flags})
-        return {'revision': self.document['revision'], 'counts': counts, 'entries': items, 'recent': self.recent is not None, 'total_entries': len(self.original.entries)}
+        return {'revision': self.document['revision'], 'counts': counts, 'entries': items, 'recent': self.recent is not None, 'total_entries': len(self.original.entries), 'untranslatable': UNTRANSLATABLE.pattern}
 
-    def issue(self, code, entry_key, message, form=None, reference='', value='', dismissible=False):
+    def issue(self, code, entry_key, message, form=None, reference='', value='', dismissible=False, source_terms=None, target_terms=None):
+        # source_terms and target_terms stay out of the fingerprint. Dismissals are keyed by the fingerprint, so adding them would bring back the terminology warnings that reviewers already dismissed.
         fingerprint = digest(json.dumps([entry_key, code, form, reference, value], ensure_ascii=False))
-        return {'id': fingerprint, 'key': entry_key, 'code': code, 'form': form,
-                'message': message, 'dismissible': dismissible}
+        result = {'id': fingerprint, 'key': entry_key, 'code': code, 'form': form,
+                  'message': message, 'dismissible': dismissible}
+        if source_terms:
+            result['source_terms'] = source_terms
+        if target_terms:
+            result['target_terms'] = target_terms
+        return result
 
     def dismiss_check(self, issue_id, revision, dismissed=True):
         self.check_revision(revision)
@@ -389,16 +454,18 @@ class Review:
                 if tokens(pattern, reference) == tokens(pattern, value) and tokens(pattern, source) != tokens(pattern, value):
                     warnings.append(self.issue('source_placeholders', entry_key, f'{prefix}: placeholders do not match the English source (this may be a pre-existing issue).', i, source, value, True))
                 seen_forbidden = set()
-                for term, check_preferred in term_matches(self.glossary, source):
+                readable = prose(value)
+                for term, check_preferred in term_matches(self.glossary, prose(source)):
                     target_language = self.original.po.metadata.get('Language', '')
+                    source_terms = variants(term['source'], 'en')
                     for forbidden in variants(term['forbidden'], target_language):
                         if forbidden.casefold() in seen_forbidden:
                             continue
                         seen_forbidden.add(forbidden.casefold())
-                        if forbidden and re.search(r'(?<!\w)' + re.escape(forbidden) + r'(?!\w)', value, re.I):
-                            warnings.append(self.issue('forbidden_term', entry_key, f'{prefix}: term forbidden by the glossary: {forbidden}.', i, source + forbidden, value, True))
-                    if check_preferred and term['preferred'] and not contains(value, variants(term['preferred'], target_language)):
-                        warnings.append(self.issue('preferred_term', entry_key, f"{prefix}: check terminology; expected: {', '.join(term['preferred'])}.", i, source + json.dumps(variants(term['preferred'], target_language)), value, True))
+                        if contains(readable, [forbidden]):
+                            warnings.append(self.issue('forbidden_term', entry_key, f'{prefix}: term forbidden by the glossary: {forbidden}.', i, source + forbidden, value, True, source_terms=source_terms, target_terms=[forbidden]))
+                    if check_preferred and term['preferred'] and not contains(readable, variants(term['preferred'], target_language)):
+                        warnings.append(self.issue('preferred_term', entry_key, f"{prefix}: check terminology; expected: {', '.join(term['preferred'])}.", i, source + json.dumps(variants(term['preferred'], target_language)), value, True, source_terms=source_terms))
             replacements[entry_key] = values
         self.dismissed_issues = []
         for collection in (errors, warnings):
