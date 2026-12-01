@@ -211,34 +211,87 @@ function diff(a, b) {
   }
   return [old, proposed];
 }
-// diffText() also highlights words: a token is highlighted when it lies inside a range of wordRanges(). diff() cuts tokens at every word boundary, so a range is always made of whole tokens. The exception is a very long text, which diff() returns as a single token: such a text is shown without highlight.
 function diffText(parts, className, words=[]) {
-  const box = textNode('div','','text'), ranges = wordRanges(parts.map(part => part.text).join(''), words); let at = 0;
+  const value = parts.filter(part => !part.removed).map(part => part.text).join('');
+  const box = textNode('div','','text'), ranges = wordRanges(value, words);
+  let at = 0, range = 0;
   for (const part of parts) {
-    const span = textNode('span',part.text,part.changed ? className : '');
-    if (ranges.some(([from,to]) => from<=at && at+part.text.length<=to)) span.classList.add('flag');
-    box.append(span); at += part.text.length;
+    if (part.removed) {
+      box.append(textNode('span',part.text,'removed'));
+      continue;
+    }
+    const style = part.changed ? className : '';
+    const end = at + part.text.length;
+    let cursor = at;
+    while (range < ranges.length && ranges[range][0] < end) {
+      const [start, stop] = ranges[range];
+      const from = Math.max(at, start), to = Math.min(end, stop);
+      if (cursor < from) box.append(textNode('span',value.slice(cursor,from),style));
+      box.append(textNode('span',value.slice(from,to),style ? style+' flag' : 'flag'));
+      cursor = to;
+      if (stop > end) break;
+      range++;
+    }
+    if (cursor < end) box.append(textNode('span',value.slice(cursor,end),style));
+    at = end;
   }
   return box;
 }
-// diff() returns the old and the new token lists separately. Unchanged tokens appear in both lists in the same order, so one pass merges the lists into a single text that shows each removed and added token where it occurs.
-function inlineDiff(a, b) {
-  const [old, proposed] = diff(a, b), box = textNode('div','','text'); let j = 0;
+function inlineDiff(a, b, words=[]) {
+  const [old, proposed] = diff(a, b), parts = [];
+  let j = 0;
   for (const part of old) {
-    if (part.changed) { box.append(textNode('span',part.text,'removed')); continue; }
-    while (proposed[j].changed) box.append(textNode('span',proposed[j++].text,'added'));
-    box.append(part.text); j++;
+    if (part.changed) {
+      parts.push({...part,removed:true});
+      continue;
+    }
+    while (proposed[j].changed) parts.push(proposed[j++]);
+    parts.push(proposed[j++]);
   }
-  for (; j<proposed.length; j++) box.append(textNode('span',proposed[j].text,'added'));
-  return box;
+  return diffText(parts.concat(proposed.slice(j)), 'added', words);
 }
 function flagLabel(flag) { return `${flag.term} → ${flag.replacement.join(' / ')}`; }
-// wordRanges() finds words only where they stand as whole words, the same rule as contains() in glossary.py. It skips a word that overlaps a URL, tag, placeholder or address, because prose() in core.py blanks those parts before the glossary check. state.untranslatable holds the pattern of those parts, which the server sends (UNTRANSLATABLE.pattern in core.py). The longest word is tried first, so that "competition series" wins over "competition".
-// shortcut: in state.untranslatable, JavaScript reads \w and \d as ASCII only, and its \s differs from Python's on U+FEFF and a few control characters. Next to a non-ASCII letter or digit, or next to one of those characters, a highlight can therefore disagree with the glossary check. Revisit this shortcut when a reviewer reports a wrong highlight in non-Latin text.
+// Keep destination balancing in sync with markdown_link_end() in core.py.
+function markdownLinkEnd(value, start) {
+  let depth = 1, delimiter = '';
+  for (let index=start; index<value.length; index++) {
+    const char = value[index];
+    if (char === '\r' || char === '\n') break;
+    if (char === '\\') {
+      index++;
+      continue;
+    }
+    if (delimiter) {
+      if (char === delimiter) delimiter = '';
+    } else if (char === '<' && !value.slice(start,index).trim()) {
+      delimiter = '>';
+    } else if ((char === '"' || char === "'") && depth === 1 && index > start && /[ \t]/.test(value[index-1])) {
+      delimiter = char;
+    } else if (char === '(') {
+      depth++;
+    } else if (char === ')' && --depth === 0) {
+      return index+1;
+    }
+  }
+  return null;
+}
+function untranslatableRanges(value) {
+  const ranges = [];
+  let end = 0;
+  for (const match of value.matchAll(new RegExp(state.untranslatable,'gu'))) {
+    if (match.index < end) continue;
+    const next = match.index+match[0].length;
+    const stop = match[0] === '](' ? markdownLinkEnd(value,next) : next;
+    if (stop === null) continue;
+    end = stop;
+    ranges.push([match.index,end]);
+  }
+  return ranges;
+}
 function wordRanges(value, words) {
   const terms = [...words].sort((a,b) => b.length-a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
   if (!terms.length) return [];
-  const blanked = [...value.matchAll(new RegExp(state.untranslatable,'gu'))].map(match => [match.index, match.index+match[0].length]);
+  const blanked = untranslatableRanges(value);
   return [...value.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])(${terms.join('|')})(?![\\p{L}\\p{N}_])`,'giu'))].map(match => [match.index, match.index+match[0].length]).filter(([from,to]) => !blanked.some(([start,end]) => from<end && start<to));
 }
 function markedText(value, words, className, title) {
@@ -278,7 +331,11 @@ function renderEntry() {
   $('source').replaceChildren();
   const previous = e.previous_source && JSON.stringify(e.previous_source) !== JSON.stringify(e.source) ? e.previous_source : null;
   if (previous) $('source').append(textNode('p',t("Changes since the previous English."),'legend'));
-  e.source.forEach((value,i) => { if (e.source.length>1) $('source').append(textNode('div',i===0?t("Singular"):t("Plural"),'plural-label')); $('source').append(previous ? inlineDiff(previous[i] ?? '',value) : markedText(value,issueWords(reviewIssues?.issues || [],'source_terms'),'text')); });
+  const sourceTerms = issueWords(reviewIssues?.issues || [],'source_terms');
+  e.source.forEach((value,i) => {
+    if (e.source.length>1) $('source').append(textNode('div',i===0?t("Singular"):t("Plural"),'plural-label'));
+    $('source').append(previous ? inlineDiff(previous[i] ?? '',value,sourceTerms) : markedText(value,sourceTerms,'text'));
+  });
   $('reference-panel').hidden = !e.reference;
   $('use-reference').hidden = !e.reference;
   $('use-reference').replaceChildren(t("Use {0}", state.workspace?.reference?.language_name || '') + ' ', textNode('kbd','U'));
@@ -873,7 +930,12 @@ async function closeExport() {
 function openExport() {
   return act(async()=>{
     await flush();$('confirm-pending').checked=false;$('confirm-warnings').checked=false;
-    await refreshExport();reviewIssues=null;$('export-dialog').showModal();
+    await refreshExport();
+    if (reviewIssues) {
+      reviewIssues=null;
+      renderEntry();
+    }
+    $('export-dialog').showModal();
   });
 }
 $('export').onclick=openExport;
