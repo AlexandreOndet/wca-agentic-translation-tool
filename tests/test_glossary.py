@@ -104,6 +104,15 @@ class GlossaryTests(unittest.TestCase):
         warnings = self.terminology_report('The venue is open', 'Está abierto: https://x.org/sede', glossary)
         self.assertEqual([w['code'] for w in warnings], ['preferred_term'])
 
+    def test_markdown_destinations_do_not_mask_visible_prose(self):
+        glossary = [term('venue', 'sede')]
+        source = 'Read [this](https://x.org/Event_(2026_(final))/venue "Title (draft)")'
+        target = 'Leé [esto](https://x.org/Event_(2026_(final))/venue "Title (draft)")'
+        self.assertEqual(self.terminology_report(source, target, glossary), [])
+        warnings = self.terminology_report('Enter [details]: venue and date.', 'Ingresá los datos.', glossary)
+        self.assertEqual([item['code'] for item in warnings], ['preferred_term'])
+        self.assertEqual(self.terminology_report('Read [this][link].\n\n[link]: /venue', 'Leé [esto][link].\n\n[link]: /venue', glossary), [])
+
     def test_specific_profile_label_overrides_generic_solves(self):
         glossary = [term('solves', 'resoluciones'), term('Completed Solves', 'Soluciones completadas')]
         self.assertEqual(self.terminology_report('Completed Solves', 'Soluciones completadas', glossary), [])

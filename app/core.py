@@ -163,15 +163,65 @@ class Catalog:
 PLACEHOLDER = re.compile(r'%%|%\{[^{}]+\}|%\([^)]+\)[#0+\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[a-zA-Z]|%(?:\d+\$)?[#0+\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa]|\{\{[^{}]+\}\}|(?<!\{)\{[a-zA-Z_\d][^{}\n]*\}(?!\})')
 FORMAT_PLACEHOLDER = re.compile(PLACEHOLDER.pattern.replace('[#0+\\-]*', '[#0 +\\-]*'))
 TECHNICAL = re.compile(r'\]\(([^)]+)\)|https?://[^\s<>\)\]]+|</?[A-Za-z][^>]*>|\[[^\]\n]+\]:\s*\S+')
-# A link target, a URL, a tag and a placeholder such as %{venue} must be the same in the translation as in the English, so a glossary word inside them is not the translator's choice. prose() blanks those parts of the English and of the translation before the terminology checks. Without prose(), a link to /regulations/ raises a terminology warning that no translation can fix. The visible text of a link is still checked.
-# BARE_ADDRESS matches an address written without http, such as worldcubeassociation.org/competitions/WC2003. The "/" after the domain is required, because two words joined by a dot without a path are too often ordinary text. BARE_ADDRESS is not part of TECHNICAL, because prepare_export() also uses TECHNICAL to warn when links and tags differ between the English and the translation, and libretranslate.py uses TECHNICAL to hide them from the translation engine. Adding BARE_ADDRESS to TECHNICAL would change both.
+# The browser uses the same token pattern and balances Markdown destinations
+# separately, as we do here. TECHNICAL still serves export and engine checks.
 BARE_ADDRESS = r'(?<![\w@.])(?:[A-Za-z\d-]+\.)+[A-Za-z]{2,}/[^\s<>)\]]*'
-# Review.snapshot() sends UNTRANSLATABLE.pattern to the page, which builds a JavaScript RegExp from it (g and u flags) so that the highlights on the page skip the parts that prose() blanks. Use only syntax that JavaScript accepts in UNTRANSLATABLE. The comment above wordRanges() in static/app.js lists the character classes that JavaScript reads differently from Python.
-UNTRANSLATABLE = re.compile(TECHNICAL.pattern + '|' + PLACEHOLDER.pattern + '|' + BARE_ADDRESS)
+LINK_DEFINITION = r"""(?<![^\n]) {0,3}\[(?:\\.|[^\[\]\\\r\n])+\]:[ \t]*(?:<[^<>\r\n]+>|[^\s<>]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?[ \t]*(?=\r?(?:\n|$))"""
+UNTRANSLATABLE = re.compile(
+    LINK_DEFINITION + r'|\]\(|https?://[^\s<>)\]]+|</?[A-Za-z][^>]*>|'
+    + PLACEHOLDER.pattern + '|' + BARE_ADDRESS
+)
+
+
+def markdown_link_end(text, start):
+    """End of a Markdown destination and optional title, starting after ](."""
+    depth, delimiter, index = 1, '', start
+    while index < len(text):
+        char = text[index]
+        if char in '\r\n':
+            break
+        if char == '\\':
+            index += 2
+            continue
+        if delimiter:
+            if char == delimiter:
+                delimiter = ''
+        elif char == '<' and not text[start:index].strip():
+            delimiter = '>'
+        elif char in "\"'" and depth == 1 and index > start and text[index - 1] in ' \t':
+            delimiter = char
+        elif char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    return None
+
+
+def untranslatable_spans(text):
+    end = 0
+    for match in UNTRANSLATABLE.finditer(text):
+        if match.start() < end:
+            continue
+        if match.group() == '](':
+            link_end = markdown_link_end(text, match.end())
+            if link_end is None:
+                continue
+            end = link_end
+        else:
+            end = match.end()
+        yield match.start(), end
 
 
 def prose(text):
-    return UNTRANSLATABLE.sub(' ', text)
+    parts, cursor = [], 0
+    for start, end in untranslatable_spans(text):
+        parts.extend((text[cursor:start], ' '))
+        cursor = end
+    parts.append(text[cursor:])
+    return ''.join(parts)
 
 
 def tokens(pattern, value):
@@ -263,10 +313,12 @@ class Review:
         if decision.get('resolution') not in (None, 'current', 'chosen'):
             raise ReviewError('Invalid conflict resolution.')
 
-    def decide(self, entry_key, decision, revision):
+    def decide(self, entry_key, decision, revision, *, check_exemption=False):
         self.check_revision(revision)
         self.check_decision(entry_key, decision)
         cleaned = {'status': decision['status']}
+        if check_exemption:
+            cleaned['check_exemption'] = True
         if 'draft' in decision:
             cleaned['draft'] = decision['draft']
         if cleaned['status'] == 'edited':

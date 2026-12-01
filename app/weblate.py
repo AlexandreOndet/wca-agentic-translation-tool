@@ -212,13 +212,14 @@ class Client:
 
     def failing_checks(self):
         """Strings of the selected translation that fail a Weblate check, by entry key: {'checks': [check ids], 'web_url': link to the string in Weblate or None, 'target': translated forms}."""
-        found = {}
+        found, originals = {}, {}
         self.notify(5, 'Reading failing checks from Weblate')
         for unit in self.units(self.language, 'has:check'):
             source, target, url = unit.get('source'), unit.get('target'), unit.get('web_url')
             if not isinstance(source, list) or not 1 <= len(source) <= 2 or not isinstance(target, list) or not all(isinstance(value, str) for value in source + target):
                 raise ReviewError('Weblate returned invalid translation units.')
             entry = polib.POEntry(msgctxt=unit.get('context') or None, msgid=source[0], msgid_plural=source[1] if len(source) == 2 else '')
+            originals[unit.get('id')] = unit
             found[unit.get('id')] = (key(entry), {'checks': [], 'target': target, 'web_url': url if isinstance(url, str) and url.startswith(BASE + '/') else None})
         # Weblate does not say which checks fail on a unit, so every known check is searched on its own. A unit that fails only checks missing from CHECKS is reported as 'other'.
         codes = [code for code in CHECKS if code != 'other'] if found else []
@@ -232,8 +233,11 @@ class Client:
                     raise
                 continue
             for unit in matches:
-                if unit.get('id') in found:
-                    found[unit['id']][1]['checks'].append(code)
+                identifier = unit.get('id')
+                if identifier in found:
+                    if any(unit.get(field) != originals[identifier].get(field) for field in ('context', 'source', 'target')):
+                        raise ReviewError('Weblate changed during the check scan. Sync again to update the local session.')
+                    found[identifier][1]['checks'].append(code)
         return {entry_key: dict(record, checks=record['checks'] or ['other']) for entry_key, record in found.values()}
 
     def english_from_units(self):

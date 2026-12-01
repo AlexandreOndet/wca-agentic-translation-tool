@@ -88,6 +88,10 @@ try {
  assert(await evaluate("document.querySelectorAll('#entry-issues .validation-issue.error').length===1 && document.querySelector('#entry-issues .validation-issue').textContent.includes('placeholders') && !document.querySelector('#entry-issues button')"),'Go to review shows why the entry was flagged');
  await evaluate("reviewIssues.issues[0].source_terms=['hello'];reviewIssues.issues[0].target_terms=['sans variable'];renderEntry()");
  assert(await evaluate("document.querySelector('#source mark.flag').textContent==='Hello' && [...document.querySelectorAll('#forms .proposal span.flag')].map(span=>span.textContent).join('')==='sans variable' && !document.querySelector('#forms .translation:not(.proposal) .flag')"),'The review screen highlights the words of the warning in the English and in the proposal');
+ await evaluate("current().previous_source=['Good morning, %{name}'];renderEntry()");
+ assert(await evaluate("document.querySelector('#source .added.flag').textContent==='Hello' && !document.querySelector('#source .removed.flag')"),'The source diff highlights the glossary term in the current English');
+ await evaluate("current().previous_source=null;renderEntry()");
+ assert(await evaluate("wordRanges('See [details](https://x.org/Event_(2026)/venue) and visit the venue', ['venue']).length===1"),'Only the visible occurrence after a nested Markdown link is highlighted');
  await evaluate("window.savedValues=current().decision.values;current().decision.values=['Autre https://x.org/variable sans variable'];reviewIssues.issues[0].source_terms=['hello','name'];reviewIssues.issues[0].target_terms=['variable'];renderEntry()");
  assert(await evaluate("[...document.querySelectorAll('#source mark.flag')].map(mark=>mark.textContent).join()==='Hello' && [...document.querySelectorAll('#forms .proposal span.flag')].map(span=>span.textContent).join()==='variable'"),'The review screen does not highlight a glossary word inside a placeholder or a URL');
  await evaluate("current().decision.values=window.savedValues;const count=state.entries.find(e=>e.context==='count').key;reviewIssues.key=count;reviewIssues.issues[0]={...reviewIssues.issues[0],key:count,form:1,target_terms:['cube','cubes']};select(count)");await wait("current()?.context==='count'");
@@ -127,6 +131,19 @@ try {
  assert(await evaluate(`selected===${JSON.stringify(typingKey)} && editing && document.querySelector('.edit-form').value!==${JSON.stringify(textBefore)}`),'Typing A in the editor still edits text');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  assert(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'),'Setup and review fit on mobile');
+ await evaluate("select(state.entries.find(e=>e.context==='count').key)");
+ await wait("current()?.context==='count' && !saving");
+ await evaluate("mutate('/api/decision',{key:selected,decision:{status:'edited',values:['Un cube révisé','Beaucoup de cubes','%{count} cubes']}})");
+ await click('export');await wait("document.getElementById('export-dialog').open && exportReport.errors.length===1");
+ await evaluate("document.querySelector('.validation-card .actions .quiet').click()");
+ await wait("!document.getElementById('export-dialog').open && !document.getElementById('entry-issues').hidden");
+ await click('edit');
+ await evaluate("{const input=document.querySelectorAll('.edit-form')[1];input.value='%{count} cubes';input.dispatchEvent(new Event('input',{bubbles:true}));}");
+ await click('accept');await wait("current()?.context==='count' && current().decision.values?.[1]==='%{count} cubes' && !saving");
+ await click('export');await wait("document.getElementById('export-dialog').open && !exportReport.errors.length && !exportReport.warnings.length");
+ await evaluate("document.getElementById('confirm-pending').checked=true");
+ await click('download');await wait("!document.getElementById('export-dialog').open");
+ assert(await evaluate("document.getElementById('entry-issues').hidden"),'A clean download clears the previous error from the review screen');
  assert(errors.length===0,'Browser errors: '+errors.join('; '));
  console.log('OK UX: automatic lists → ChatGPT → accept edit → saved token → dismiss → correct in export → download changes.');
 } finally {await fetch(`${debug}/json/close/${tab.id}`);ws.close();}

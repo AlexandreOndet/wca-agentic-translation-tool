@@ -306,7 +306,7 @@ def make_handler(controller, connections=None, auth=None, translators=None):
                     elif path == '/api/accept-fixes':
                         controller.accept_fixes(data.get('code'), data['revision'])
                     elif path == '/api/not-problem':
-                        controller.not_problem(data.get('key'), data['revision'], data.get('marked', True))
+                        controller.not_problem(data.get('key'), data['revision'], data.get('marked', True), data.get('problem_id'))
                     else:
                         controller.load_proposals()
                     self.json_response(snapshot())
