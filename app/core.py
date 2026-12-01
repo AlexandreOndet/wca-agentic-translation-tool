@@ -313,10 +313,12 @@ class Review:
         if decision.get('resolution') not in (None, 'current', 'chosen'):
             raise ReviewError('Invalid conflict resolution.')
 
-    def decide(self, entry_key, decision, revision):
+    def decide(self, entry_key, decision, revision, *, check_exemption=False):
         self.check_revision(revision)
         self.check_decision(entry_key, decision)
         cleaned = {'status': decision['status']}
+        if check_exemption:
+            cleaned['check_exemption'] = True
         if 'draft' in decision:
             cleaned['draft'] = decision['draft']
         if cleaned['status'] == 'edited':

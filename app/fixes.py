@@ -1,9 +1,10 @@
 """Weblate's translation checks, and the fix for the checks that have only one possible correction."""
+from collections import Counter
 from functools import partial
 import re
 import unicodedata
 
-from core import UNTRANSLATABLE, tokens
+from core import tokens, untranslatable_spans
 from languages import language_code
 
 CHECKS = {
@@ -124,6 +125,8 @@ SPACES = ' \u00a0\u202f\u2009'
 KASHIDA = '\u0640\ufcf2\ufcf3\ufcf4\ufe71\ufe77\ufe79\ufe7b\ufe7d\ufe7f'
 ENTITY = re.compile(r'&(#[0-9]+|#x[0-9a-fA-F]+|[:A-Z_a-z\xC0-\xD6\xD8-\xF6\xF8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u10000-\uefffF][0-9\xB7.:A-Z_a-z\xC0-\xD6\xD8-\xF6\xF8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u10000-\uefffF\u0300-\u036f\u203f-\u2040-]*);')
 CDATA = re.compile(r'<!\[CDATA\[((?:(?!<!\[CDATA\[).)*?)]]>')
+MARKDOWN_CODE = re.compile(r'(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)')
+HTML_CODE = re.compile(r'<(code|pre)\b[^>]*>[\s\S]*?</\1\s*>', re.I)
 
 # The tables from here on decide what a fix writes. Weblate's tables only say which signs a check accepts, not which sign a language writes, so these tables hold only conventions known for certain.
 # NATIVE_SIGNS maps a language to the sign a translation gains for each English final sign. A listed language gets the English sign for a sign missing from its table. A language that is not listed gets the English sign only when every letter of the translation is Latin or Cyrillic. None means the right sign is uncertain, so no fix is offered.
@@ -371,7 +374,8 @@ def fix_end(signs, source, target, language):
 
 def fix_punctuation_spacing(source, target, language):
     # Entities, tags, links and placeholders keep their text; a sign inside them that Weblate still flags leaves the check failing, so no fix is offered.
-    skipped = [m.span() for pattern in (ENTITY, CDATA, UNTRANSLATABLE) for m in pattern.finditer(target)]
+    skipped = list(untranslatable_spans(target))
+    skipped.extend(m.span() for pattern in (ENTITY, CDATA, MARKDOWN_CODE, HTML_CODE) for m in pattern.finditer(target))
     spaces = lookup(SPACE_BEFORE, language) or {}
     for i in reversed([i for i in unspaced(target, skipped) if i]):
         if target[i] not in spaces:
@@ -402,6 +406,14 @@ def failing(source, target, language):
     return {code for code, rule in RULES.items() if rule(source, target, language)}
 
 
+def protected_tokens(text):
+    return (
+        Counter(text[start:end] for start, end in untranslatable_spans(text)),
+        tokens(MARKDOWN_CODE, text),
+        tokens(HTML_CODE, text),
+    )
+
+
 def fix_form(codes, source, target, language):
     before, text = failing(source, target, language), target
     for code, fixer in FIXERS.items():
@@ -409,7 +421,7 @@ def fix_form(codes, source, target, language):
             text = fixer(source, text, language)
             if text is None:
                 return None
-    if not text or failing(source, text, language) - (before - codes) or tokens(UNTRANSLATABLE, text) != tokens(UNTRANSLATABLE, target):
+    if not text or failing(source, text, language) - (before - codes) or protected_tokens(text) != protected_tokens(target):
         return None
     return frozenset(before & codes), text
 

@@ -479,29 +479,63 @@ When finished, tell me: “Return to the interface, click Load proposals and rev
 
     def marks(self, item):
         """Exemption records for every problem of one work entry."""
+        if not item.get('problems'):
+            return []
         shared = {'component': self.manifest.get('component', 'regulations'), 'language': self.manifest.get('language', 'es_419'), 'key': item['key'], 'context': item['context'], 'source': item['source'], 'target': item['original']}
-        return [dict(shared, code=problem['code'], name=problem['name'], detail=problem.get('detail', ''), web_url=item.get('web_url')) for problem in item['problems']]
+        return [dict(shared, code=problem['code'], name=problem['name'], detail=problem.get('detail', ''), web_url=item.get('web_url')) for problem in item.get('problems', [])]
 
-    def not_problem(self, entry_key, revision, marked=True):
-        """Mark every problem of an entry as not a problem, or undo that. A marked entry is recorded as rejected, the decision that keeps the existing translation and exports nothing for the entry."""
+    def commit_check_action(self, entry_key, revision, old_records, new_records, decision=None, *, check_exemption=False):
+        if new_records == old_records and decision is None:
+            return
+        changed = new_records != old_records
+        if changed:
+            self.exemptions.write(new_records)
+        try:
+            if decision is None:
+                self.review.commit(copy.deepcopy(self.review.document))
+            else:
+                self.review.decide(entry_key, decision, revision, check_exemption=check_exemption)
+        except Exception:
+            if changed:
+                self.exemptions.write(old_records)
+            raise
+
+    def not_problem(self, entry_key, revision, marked=True, problem_id=None):
+        """Toggle one fingerprinted check, then update the review status if appropriate."""
         item = self.problem_entry(entry_key)
         if not isinstance(marked, bool):
             raise ReviewError('Invalid request.')
         self.review.check_revision(revision)
-        self.exemptions.mark(self.marks(item), marked)
-        self.review.decide(entry_key, {'status': 'rejected' if marked else 'pending'}, revision)
+        marks = {mark_fingerprint(mark): mark for mark in self.marks(item)}
+        if problem_id is None and len(marks) == 1:
+            problem_id = next(iter(marks))
+        if not isinstance(problem_id, str) or problem_id not in marks:
+            raise ReviewError('Choose one check to mark as not a problem.')
+        records = self.exemptions.records()
+        updated = self.exemptions.updated(records, [marks[problem_id]], marked)
+        current = self.review.document['decisions'].get(entry_key, {'status': 'pending'})
+        all_marked = all(identifier in updated for identifier in marks)
+        reject = marked and all_marked and item['reasons'] == ['problems'] and current == {'status': 'pending'}
+        reopen = not marked and problem_id in records and (
+            current.get('check_exemption') or
+            current['status'] in ('accepted', 'edited') and self.review.chosen(entry_key, current) == item['original']
+        )
+        decision = {'status': 'rejected'} if reject else {'status': 'pending'} if reopen else None
+        self.commit_check_action(entry_key, revision, records, updated, decision, check_exemption=reject)
 
     def decide(self, entry_key, decision, revision):
-        """Record a review decision on an entry. Approving a text equal to the existing translation says that the translation is right, so that decision marks the problems of the entry as not a problem, exactly as not_problem() does. A decision that changes the text, or that leaves the entry pending, withdraws those marks. A rejection leaves the marks as they are."""
-        self.review.decide(entry_key, decision, revision)
+        self.review.check_revision(revision)
+        self.review.check_decision(entry_key, decision)
         item = next((entry for entry in self.work['entries'] if entry['key'] == entry_key and entry.get('problems')), None)
         if not item or decision['status'] == 'rejected':
+            self.review.decide(entry_key, decision, revision)
             return
-        unchanged = decision['status'] != 'pending' and self.review.chosen(entry_key, self.review.document['decisions'][entry_key]) == item['original']
-        marks, exempt = self.marks(item), self.exemptions.records()
-        marked = [mark_fingerprint(mark) in exempt for mark in marks]
-        if unchanged and not all(marked) or not unchanged and any(marked):
-            self.exemptions.mark(marks, unchanged)
+        unchanged = decision['status'] != 'pending' and self.review.chosen(entry_key, decision) == item['original']
+        marks, records = self.marks(item), self.exemptions.records()
+        if unchanged and len(marks) > 1 and not all(mark_fingerprint(mark) in records for mark in marks):
+            raise ReviewError('Mark each false alarm before accepting an unchanged translation.')
+        updated = self.exemptions.updated(records, marks, unchanged)
+        self.commit_check_action(entry_key, revision, records, updated, decision)
 
     def accept_fixes(self, code, revision):
         """Accept every pending automatic fix for one problem code. The reviewer confirms the whole group with one action."""
@@ -511,7 +545,7 @@ When finished, tell me: “Return to the interface, click Load proposals and rev
         decisions = self.review.document['decisions']
         # Only an entry whose single problem is this check, and that has no other reason to be reviewed (a changed English, a "needs review" flag), is accepted in a group. A proposal that differs from the automatic fix, whoever changed it, is also left for an individual decision.
         keys = [item['key'] for item in self.work['entries'] if item.get('fix') and item['key'] in self.review.changed
-                and item['reasons'] == ['problems'] and [problem['code'] for problem in item['problems']] == [code]
+                and item['reasons'] == ['problems'] and [problem['code'] for problem in item.get('problems', [])] == [code]
                 and forms(self.review.proposed.by_key[item['key']]) == item['fix']
                 and decisions.get(item['key'], {'status': 'pending'}) == {'status': 'pending'}]
         if not keys:
@@ -549,7 +583,11 @@ When finished, tell me: “Return to the interface, click Load proposals and rev
             exempt, unreadable = {}, [str(exc)]
         for entry in state['entries']:
             item = work_entries.get(entry['key'], {})
-            entry.update({'problems': item.get('problems', []), 'fix': item.get('fix'), 'web_url': item.get('web_url'), 'not_problem': bool(item.get('problems')) and (entry['decision']['status'] == 'rejected' or self.review.chosen(entry['key'], entry['decision']) == entry['original']) and all(mark_fingerprint(mark) in exempt for mark in self.marks(item)), 'note': notes.get(entry['key'], ''), 'reasons': item.get('reasons', []), 'previous_source': item.get('previous_source'), 'previous_translation': item.get('previous_translation'), 'plural_forms': item.get('plural_forms', []), 'simulation_reference': item.get('simulation_reference'), 'reference': item.get('reference'), 'reference_flags': item.get('reference_flags', [])})
+            problems = []
+            for problem, mark in zip(item.get('problems', []), self.marks(item)):
+                identifier = mark_fingerprint(mark)
+                problems.append(dict(problem, id=identifier, exempt=identifier in exempt))
+            entry.update({'problems': problems, 'fix': item.get('fix'), 'web_url': item.get('web_url'), 'not_problem': bool(problems) and all(problem['exempt'] for problem in problems), 'note': notes.get(entry['key'], ''), 'reasons': item.get('reasons', []), 'previous_source': item.get('previous_source'), 'previous_translation': item.get('previous_translation'), 'plural_forms': item.get('plural_forms', []), 'simulation_reference': item.get('simulation_reference'), 'reference': item.get('reference'), 'reference_flags': item.get('reference_flags', [])})
         generation_path = self.directory(self.active_id) / 'generation.json' if self.active_id else None
         ai_completed = len(read_json(generation_path).get('entries', {})) if generation_path and generation_path.exists() else 0
         state['workspace'] = {'created_at': self.manifest.get('created_at') if self.manifest else None, 'language': self.manifest.get('language', 'es_419') if self.manifest else 'es_419', 'language_name': self.work.get('language_name', 'es_419') if self.work else 'Latin American Spanish', 'component': self.manifest.get('component', 'regulations') if self.manifest else None, 'output_format': {'locales': 'yml', 'payload': 'json'}.get(self.manifest.get('component') if self.manifest else None, 'po'), 'active_id': self.active_id, 'revision': self.generation, 'sessions': sessions, 'simulation': bool(getattr(self.client, 'is_simulation', False) is True or (self.manifest and self.manifest.get('simulation'))), 'ai_completed': ai_completed, 'glossary_count': len(self.work.get('glossary', [])) if self.work else 0, 'reference': self.work.get('reference') if self.work else None, 'candidate_count': len(work_entries), 'fix_count': sum(1 for item in work_entries.values() if item.get('fix')), 'reference_count': sum(1 for item in work_entries.values() if item.get('reference')), 'ready': ready, 'demo': bool(getattr(self.client, 'is_demo', False) is True or (self.manifest and self.manifest.get('demo'))), 'token_configured': False if getattr(self.client, 'is_demo', False) is True else bool(self.client.token()) if isinstance(self.client, Client) else bool(load_token(self.client.env_path)), 'warnings': self.manifest.get('warnings', []) if self.manifest else [], 'prompt': self.prompt_text(self.directory(self.active_id), self.work) if self.active_id else '', 'folder': str(self.directory(self.active_id)) if self.active_id else None}

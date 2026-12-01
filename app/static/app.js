@@ -323,11 +323,22 @@ function renderEntry() {
   $('entry-issues').replaceChildren(textNode('p',t("Found by the last download check."),'legend'), ...(reviewIssues?.issues || []).map(issueRow));
   const problems = e.problems || [];
   $('entry-problems').hidden = !problems.length;
-  $('entry-problems').replaceChildren(...problems.map(problem => textNode('p', t("Weblate check · {0}: {1}", t(problem.name), t(problem.description)))));
-  if (e.web_url) { const link = textNode('a', t("Open this string in Weblate ↗")); link.href = e.web_url; link.target = '_blank'; link.rel = 'noopener'; $('entry-problems').append(link); }
+  $('entry-problems').replaceChildren(...problems.map(problem => {
+    const row = textNode('p',t("Weblate check · {0}: {1}",t(problem.name),t(problem.description)));
+    if (problems.length > 1) {
+      const button = textNode('button',problemActionLabel(problem),'quiet check-exemption');
+      button.onclick=()=>act(()=>notProblem(problem.id));
+      row.append(' ',button);
+    }
+    return row;
+  }));
+  if (e.web_url) {
+    const link = textNode('a',t("Open this string in Weblate ↗")); link.href=e.web_url; link.target='_blank'; link.rel='noopener';
+    $('entry-problems').append(link);
+  }
   if (e.not_problem) $('entry-problems').append(textNode('p', t("Marked as not a problem. Its translation is kept. Dismiss the check in Weblate to clear it there."), 'legend'));
-  $('not-problem').hidden = !problems.length;
-  $('not-problem').replaceChildren((e.not_problem ? t("Undo “Not a problem”") : t("Not a problem")) + ' ', textNode('kbd', 'N'));
+  $('not-problem').hidden = problems.length!==1;
+  if (problems.length===1) $('not-problem').replaceChildren(problemActionLabel(problems[0])+' ',textNode('kbd','N'));
   $('source').replaceChildren();
   const previous = e.previous_source && JSON.stringify(e.previous_source) !== JSON.stringify(e.source) ? e.previous_source : null;
   if (previous) $('source').append(textNode('p',t("Changes since the previous English."),'legend'));
@@ -573,7 +584,22 @@ async function useReference() {
   await startEditing();
 }
 $('use-reference').onclick=()=>act(useReference);
-async function notProblem() {await flush();const e=current();if(!e?.problems?.length)return;editing=false;await mutate('/api/not-problem',{key:e.key,marked:!e.not_problem});}
+function problemActionLabel(problem) {
+  return problem.exempt ? t("Undo “Not a problem”") : t("Not a problem");
+}
+async function notProblem(problemId) {
+  await flush();
+  const entry=current();
+  if (!entry?.problems?.length) return;
+  const matches = problemId ? entry.problems.filter(problem=>problem.id===problemId) :
+    entry.problems.length===1 ? entry.problems : entry.problems.filter(problem=>problem.code===filterCheck());
+  if (matches.length!==1) {
+    document.querySelector('#entry-problems .check-exemption')?.focus();
+    return;
+  }
+  const [problem] = matches;
+  await mutate('/api/not-problem',{key:entry.key,problem_id:problem.id,marked:!problem.exempt});
+}
 $('not-problem').onclick=()=>act(notProblem);
 $('accept-fixes').onclick=()=>act(async()=>{
   await flush();

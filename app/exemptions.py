@@ -35,15 +35,19 @@ class Exemptions:
         atomic_write(self.path, json.dumps({'version': 1, 'records': records}, ensure_ascii=False, indent=2) + '\n')
 
     def mark(self, items, marked=True):
-        """Add or remove marks. Each item names component, language, key, code and target, plus what the reviewer needs to find the string again."""
-        records = self.records()
+        self.write(self.updated(self.records(), items, marked))
+
+    @staticmethod
+    def updated(records, items, marked):
+        """Build the next exemption records without changing any saved state."""
+        updated = records.copy()
         for item in items:
             identifier = mark_fingerprint(item)
             if marked:
-                records[identifier] = dict(item, marked_at=datetime.now(timezone.utc).isoformat(), reported=True)
+                updated.setdefault(identifier, dict(item, marked_at=datetime.now(timezone.utc).isoformat(), reported=True))
             else:
-                records.pop(identifier, None)
-        self.write(records)
+                updated.pop(identifier, None)
+        return updated
 
     def refresh(self, component, language, reported):
         """Set the 'reported' field of every mark of one translation: True while Weblate still reports the marked check, False once it no longer does. `reported` holds the fingerprints of every check Weblate reported in the sync that just ran. Workspace.snapshot() lists the marks with a true 'reported' field as checks to dismiss in Weblate."""

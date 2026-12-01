@@ -110,6 +110,46 @@ class FixSessionTests(unittest.TestCase):
         self.client.failing_checks.return_value = {GREETING: reported()[GREETING]}
         self.assertEqual(self.checks()['workspace']['dismiss_list'], [])
 
+    def test_a_false_alarm_leaves_the_other_check_pending(self):
+        self.client.failing_checks.return_value = dict(reported(), **{
+            UNCHANGED: dict(reported()[UNCHANGED], checks=['multiple_capital', 'end_stop'])
+        })
+        self.checks()
+        entry = self.entry(self.workspace.fix_proposals(), UNCHANGED)
+        first, second = entry['problems']
+        with self.assertRaisesRegex(ReviewError, 'Choose one check'):
+            self.workspace.not_problem(UNCHANGED, 0)
+        with self.assertRaisesRegex(ReviewError, 'each false alarm'):
+            self.workspace.decide(UNCHANGED, {'status': 'accepted'}, 0)
+        self.workspace.not_problem(UNCHANGED, 0, problem_id=first['id'])
+        state = self.workspace.snapshot()
+        self.assertEqual(self.entry(state, UNCHANGED)['decision']['status'], 'pending')
+        self.assertEqual([item['code'] for item in state['workspace']['dismiss_list']], [first['code']])
+        self.workspace.not_problem(UNCHANGED, 1, problem_id=second['id'])
+        self.assertEqual(self.entry(self.workspace.snapshot(), UNCHANGED)['decision']['status'], 'rejected')
+        self.workspace.not_problem(UNCHANGED, 2, False, first['id'])
+        self.assertEqual(self.entry(self.workspace.snapshot(), UNCHANGED)['decision']['status'], 'pending')
+        self.checks()
+        item = next(item for item in self.workspace.work['entries'] if item['key'] == UNCHANGED)
+        self.assertEqual([problem['code'] for problem in item['problems']], [first['code']])
+
+    def test_exemption_failures_do_not_persist_an_approval(self):
+        self.checks()
+        self.workspace.fix_proposals()
+        with patch.object(self.workspace.exemptions, 'write', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                self.workspace.decide(UNCHANGED, {'status': 'accepted'}, 0)
+        self.assertEqual(self.workspace.review.document['revision'], 0)
+        self.assertNotIn(UNCHANGED, self.workspace.review.document['decisions'])
+        with patch.object(self.workspace.review, 'commit', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                self.workspace.decide(UNCHANGED, {'status': 'accepted'}, 0)
+        self.assertEqual(self.workspace.exemptions.records(), {})
+        self.workspace.exemptions.path.write_text('invalid', encoding='utf-8')
+        with self.assertRaisesRegex(ReviewError, 'exemptions.json'):
+            self.workspace.decide(UNCHANGED, {'status': 'accepted'}, 0)
+        self.assertEqual(self.workspace.review.document['revision'], 0)
+
     def test_changing_the_translation_brings_a_marked_check_back(self):
         self.checks()
         self.workspace.fix_proposals()
@@ -277,6 +317,12 @@ class FailingChecksClientTests(unittest.TestCase):
         first = result[key(polib.POEntry(msgctxt='events->clock', msgid='Clock'))]
         self.assertEqual((sorted(first['checks']), first['web_url'], first['target']), (['multiple_capital', 'same'], LINK, ['Clock']))
         self.assertEqual(result[key(polib.POEntry(msgctxt='cubes', msgid='One cube', msgid_plural='%{count} cubes'))], {'checks': ['other'], 'web_url': None, 'target': ['Ein Würfel', '%{count} Würfel']})
+
+    def test_check_search_cannot_attach_to_an_older_target(self):
+        original = {'id': 1, 'context': 'clock', 'source': ['Clock'], 'target': ['Uhr']}
+        changed = dict(original, target=['Uhr.'])
+        with self.assertRaisesRegex(ReviewError, 'changed during the check scan'):
+            self.client({'has:check': [original], 'check:end_stop': [changed]}).failing_checks()
 
     def test_a_check_the_server_refuses_to_search_is_skipped(self):
         clock = {'id': 1, 'context': 'events->clock', 'source': ['Clock'], 'target': ['Clock'], 'web_url': LINK}
