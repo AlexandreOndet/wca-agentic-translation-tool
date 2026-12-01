@@ -53,8 +53,35 @@ function resumeKey() {
 }
 function resume() {selected=resumeKey();editing=!!current()?.decision.draft;render();}
 function visible() {
-  const filter = $('filter').value, search = $('search').value.toLocaleLowerCase();
-  return state.entries.filter(e => (filter === 'all' || (filter === 'conflict' ? e.conflict : e.decision.status === filter)) && (!search || [e.context,...e.source,...e.original,...e.proposed,...(e.decision.values || []),...(e.decision.draft || [])].join('\n').toLocaleLowerCase().includes(search)));
+  const filter = $('filter').value, check = filterCheck(), search = $('search').value.toLocaleLowerCase();
+  return state.entries.filter(e => (filter === 'all' || (check ? (e.problems || []).some(problem => problem.code === check) : filter === 'conflict' ? e.conflict : e.decision.status === filter)) && (!search || [e.context,...e.source,...e.original,...e.proposed,...(e.decision.values || []),...(e.decision.draft || [])].join('\n').toLocaleLowerCase().includes(search)));
+}
+// showCheckFilters() adds one 'check:<code>' option per problem code found in the session, after the options written in index.html. filterCheck() returns the code of the selected option, or null.
+function filterCheck() { return $('filter').value.startsWith('check:') ? $('filter').value.slice(6) : null; }
+function showCheckFilters() {
+  const names = new Map(), chosen = $('filter').value;
+  for (const e of state.entries) for (const problem of e.problems || []) names.set(problem.code, problem.name);
+  $('filter').querySelectorAll('[data-check]').forEach(option => option.remove());
+  for (const [code, name] of names) { const option = new Option(t("Check: {0}", t(name)), 'check:'+code); option.dataset.check = ''; $('filter').append(option); }
+  $('filter').value = [...$('filter').options].some(option => option.value === chosen) ? chosen : 'all';
+}
+// The server applies the same rule in Workspace.accept_fixes(): a pending entry without a draft, whose only problem is the chosen check, that has no other reason to be reviewed, and whose proposal is still its automatic fix.
+function pendingFixes(code) { return state.entries.filter(e => e.fix && e.problems.length === 1 && e.problems[0].code === code && e.reasons.length === 1 && e.decision.status === 'pending' && !e.decision.draft && JSON.stringify(e.proposed) === JSON.stringify(e.fix)); }
+function showAcceptFixes() {
+  const count = filterCheck() ? pendingFixes(filterCheck()).length : 0;
+  $('accept-fixes').hidden = !count;
+  $('accept-fixes').textContent = t("Accept all automatic fixes ({0})", count);
+}
+function showDismissList() {
+  const items = state.workspace?.dismiss_list || [];
+  $('dismiss-list').hidden = !items.length;
+  $('dismiss-summary').textContent = t("To dismiss in Weblate ({0})", items.length);
+  $('dismiss-items').replaceChildren(...[...new Set(items.map(item => item.name))].flatMap(name => [textNode('h3', t(name)), ...items.filter(item => item.name === name).map(item => {
+    const row = textNode('p', ''), label = `${item.component} · ${item.context || item.source[0]}`;
+    if (item.web_url) { const link = textNode('a', label+' ↗'); link.href = item.web_url; link.target = '_blank'; link.rel = 'noopener'; row.append(link); }
+    else row.textContent = label;
+    return row;
+  })]));
 }
 function textNode(tag, text, className) { const el = document.createElement(tag); el.textContent = text;if(className==='text')el.dir='auto'; if (className) el.className = className; return el; }
 function showWorkspace() {
@@ -62,19 +89,23 @@ function showWorkspace() {
   $('workspace-panel').hidden=!w;
   if(!w)return;
   $('demo-banner').hidden=!testSession();$('demo-banner').textContent=w.simulation?t("SIMULATION · copy of a real download with artificial gaps · do not upload exports"):t("DEMO · fictional data · no Weblate connection · do not upload these files");
+  const fixing=!!w.mode && w.mode!=='default';
   if(!$('component').dataset.initialized) {$('component').value=w.component || 'locales';setLanguage(w.language || 'es_419',w.language_name);$('component').dataset.initialized='true';}
   $('export').textContent=t("Download translation ↗");
-  $('workspace-status').textContent=syncFailed ? t("Synchronization did not complete. The last session has been preserved.") : !w.active_id ? t("Prepare your first synchronization.") : !w.candidate_count ? t("No pending entries in {0} / {1} in this session.", w.component, w.language) : w.ready ? t("{0} proposals ready for review.", w.candidate_count) : t("{0} entries awaiting translation.", w.candidate_count);
+  $('workspace-status').textContent=syncFailed ? t("Synchronization did not complete. The last session has been preserved.") : !w.active_id ? t("Prepare your first synchronization.") : !w.candidate_count ? (fixing ? t("No failing checks to fix in {0} / {1}.", w.component, w.language) : t("No pending entries in {0} / {1} in this session.", w.component, w.language)) : w.ready ? t("{0} proposals ready for review.", w.candidate_count) : fixing ? t("{0} strings fail a Weblate check.", w.candidate_count) : t("{0} entries awaiting translation.", w.candidate_count);
   $('workspace-detail').textContent=w.demo ? t("Try reviewing the sample proposals.") : t("{0}AI proposes translations; you review them before downloading.", w.created_at ? t("Base downloaded: ")+formatDateTime(w.created_at)+'. ' : '');
   $('sessions').replaceChildren();
   if(!w.sessions.length) {const option=textNode('option',t("No sessions yet"));option.value='';$('sessions').append(option);}
-  for(const session of w.sessions) {const option=textNode('option',t("{0} / {1} · {2} · {3} entries", session.component || 'regulations', session.language || 'es_419', formatDateTime(session.created_at), session.candidates));option.value=session.id;$('sessions').append(option);}
+  for(const session of w.sessions) {const option=textNode('option',t("{0} / {1} · {2} · {3} entries", session.component || 'regulations', session.language || 'es_419', formatDateTime(session.created_at), session.candidates)+(session.mode==='checks'?' · '+t("Weblate checks"):''));option.value=session.id;$('sessions').append(option);}
   $('sessions').value=w.active_id || '';
   $('open-session').disabled=!w.sessions.length;
   $('copy-prompt').disabled=!w.active_id || !w.candidate_count;
   $('load-proposals').disabled=!w.active_id || !w.candidate_count;
   $('reference-proposals').hidden=!w.reference || !w.candidate_count || w.reference_count!==w.candidate_count || w.ai_completed || w.ready;
   $('reference-proposals').textContent=t("Use {0} as proposals", w.reference?.language_name || '');
+  $('fix-proposals').hidden=!fixing || !w.candidate_count || w.ai_completed || w.ready;
+  $('fix-proposals').textContent=t("Review with automatic fixes ({0})", w.fix_count || 0);
+  showDismissList();
   $('export').disabled=!w.active_id || (!!w.candidate_count && !w.ready);
   $('agent-prompt').value=w.prompt;
   $('session-folder').textContent=w.folder ? t("Working folder: {0}", w.folder) : '';
@@ -83,7 +114,7 @@ function showWorkspace() {
   $('prompt-details').hidden=!w.active_id || !w.candidate_count;
   $('generation-status').textContent=w.ai_completed && !w.ready ? t("{0}/{1} proposals generated and saved.", w.ai_completed, w.candidate_count) : '';
   catalogStatus();
-  $('empty').textContent=!w.active_id ? t("Sync with Weblate to get started.") : !w.candidate_count ? t("This session has no entries to translate in this component. Sync to check Weblate again.") : !w.ready ? t("Choose an AI connection and translate this session, or copy the prompt to use your agent.") : t("No entries match this filter.");
+  $('empty').textContent=!w.active_id ? t("Sync with Weblate to get started.") : !w.candidate_count ? t("This session has no entries to translate in this component. Sync to check Weblate again.") : !w.ready ? (fixing ? t("Review with the automatic fixes, or choose an AI connection to fix the rest.") : t("Choose an AI connection and translate this session, or copy the prompt to use your agent.")) : t("No entries match this filter.");
 }
 function showWorkspaceWarnings() {
   const warnings=[...(state?.workspace?.warnings || [])];
@@ -94,6 +125,7 @@ function showWorkspaceWarnings() {
 }
 function showProgress() {
   showWorkspace();
+  showCheckFilters();showAcceptFixes();
   $('counts').replaceChildren();
   for (const [status, label] of Object.entries(labels)) {
     const span = document.createElement('span'); span.append(textNode('strong', state.counts[status]), t(label+' entries')); $('counts').append(span);
@@ -289,6 +321,24 @@ function renderEntry() {
   if (reviewIssues && (reviewIssues.key!==e.key || reviewIssues.session!==state.workspace?.revision)) reviewIssues=null;
   $('entry-issues').hidden = !reviewIssues?.issues.length;
   $('entry-issues').replaceChildren(textNode('p',t("Found by the last download check."),'legend'), ...(reviewIssues?.issues || []).map(issueRow));
+  const problems = e.problems || [];
+  $('entry-problems').hidden = !problems.length;
+  $('entry-problems').replaceChildren(...problems.map(problem => {
+    const row = textNode('p',t("Weblate check · {0}: {1}",t(problem.name),t(problem.description)));
+    if (problems.length > 1) {
+      const button = textNode('button',problemActionLabel(problem),'quiet check-exemption');
+      button.onclick=()=>act(()=>notProblem(problem.id));
+      row.append(' ',button);
+    }
+    return row;
+  }));
+  if (e.web_url) {
+    const link = textNode('a',t("Open this string in Weblate ↗")); link.href=e.web_url; link.target='_blank'; link.rel='noopener';
+    $('entry-problems').append(link);
+  }
+  if (e.not_problem) $('entry-problems').append(textNode('p', t("Marked as not a problem. Its translation is kept. Dismiss the check in Weblate to clear it there."), 'legend'));
+  $('not-problem').hidden = problems.length!==1;
+  if (problems.length===1) $('not-problem').replaceChildren(problemActionLabel(problems[0])+' ',textNode('kbd','N'));
   $('source').replaceChildren();
   const previous = e.previous_source && JSON.stringify(e.previous_source) !== JSON.stringify(e.source) ? e.previous_source : null;
   if (previous) $('source').append(textNode('p',t("Changes since the previous English."),'legend'));
@@ -534,6 +584,29 @@ async function useReference() {
   await startEditing();
 }
 $('use-reference').onclick=()=>act(useReference);
+function problemActionLabel(problem) {
+  return problem.exempt ? t("Undo “Not a problem”") : t("Not a problem");
+}
+async function notProblem(problemId) {
+  await flush();
+  const entry=current();
+  if (!entry?.problems?.length) return;
+  const matches = problemId ? entry.problems.filter(problem=>problem.id===problemId) :
+    entry.problems.length===1 ? entry.problems : entry.problems.filter(problem=>problem.code===filterCheck());
+  if (matches.length!==1) {
+    document.querySelector('#entry-problems .check-exemption')?.focus();
+    return;
+  }
+  const [problem] = matches;
+  await mutate('/api/not-problem',{key:entry.key,problem_id:problem.id,marked:!problem.exempt});
+}
+$('not-problem').onclick=()=>act(notProblem);
+$('accept-fixes').onclick=()=>act(async()=>{
+  await flush();
+  const code=filterCheck(), entries=code?pendingFixes(code):[];
+  if(!entries.length || !window.confirm(t("Accept every pending automatic fix for “{0}” ({1})? Each one can still be changed afterwards.", t(entries[0].problems.find(problem=>problem.code===code).name), entries.length)))return;
+  await mutate('/api/accept-fixes',{code});
+});
 $('edit').onclick=()=>act(startEditing);
 $('prev').onclick=()=>act(()=>navigate(-1)); $('next').onclick=()=>act(()=>navigate(1));
 for(const id of ['search','filter']) $(id).addEventListener(id==='search'?'input':'change',()=>act(async()=>{await flush();render();}));
@@ -544,7 +617,7 @@ async function workspaceAction(path, data={}) {
   const isSync=path==='/api/sync' || path==='/api/generate';
   if(isSync)syncStart();
   else $('error').hidden=true;
-  const buttons=['language','reference','model','manual-mode','generate','reference-proposals','component','sync','open-session','copy-prompt','load-proposals','export'];
+  const buttons=['language','reference','model','manual-mode','generate','reference-proposals','fix-proposals','component','sync','sync-checks','open-session','copy-prompt','load-proposals','export'];
   buttons.forEach(id=>$(id).disabled=true);
   $('workspace-detail').textContent=path==='/api/sync' ? t("Downloading the current bases from Weblate…") : t("Loading the session…");
   try {state=await api(path,data);syncFailed=false;if(state.workspace.component)$('component').value=state.workspace.component;setLanguage(state.workspace.language,state.workspace.language_name);nextStepSession=state.workspace.active_id;resume();}
@@ -557,6 +630,16 @@ $('sync').onclick=()=>act(async()=>{
   await flush();await ensureModels();
   await workspaceAction('/api/sync',{component:$('component').value,language:$('language').value,reference:$('reference').value || null,provider:provider(),model:$('model').value});
 });
+// A checks sync never calls the AI: the reviewer first sees what Weblate reports, then chooses the automatic fixes or an AI connection.
+$('sync-checks').onclick=()=>act(async()=>{
+  hideNextStep();await flush();
+  await workspaceAction('/api/sync',{component:$('component').value,language:$('language').value,mode:'checks',provider:'manual'});
+});
+$('fix-proposals').onclick=()=>act(()=>workspaceAction('/api/fix-proposals'));
+$('dismiss-download').onclick=()=>{
+  const items=state.workspace.dismiss_list;
+  download({filename:`weblate-checks-to-dismiss-${state.workspace.language}.md`,content:[...new Set(items.map(item=>item.name))].map(name=>`## ${name}\n\n`+items.filter(item=>item.name===name).map(item=>`- ${item.component} · ${item.context || item.source[0]}${item.web_url?' · '+item.web_url:''}`).join('\n')).join('\n\n')+'\n'});
+};
 $('open-session').onclick=()=>act(()=>workspaceAction('/api/open',{target_id:$('sessions').value}));
 $('load-proposals').onclick=()=>act(()=>workspaceAction('/api/load-proposals'));
 $('reference-proposals').onclick=()=>act(()=>workspaceAction('/api/reference-proposals'));
@@ -583,7 +666,7 @@ $('recent-file').onchange=()=>act(async()=>{
 });
 $('remove-recent').onclick=()=>act(async()=>{await flush();await mutate('/api/recent',{text:null});});
 function download(result) {
-  const url=URL.createObjectURL(new Blob([result.content],{type:result.filename.endsWith('.json')?'application/json;charset=utf-8':/\.ya?ml$/.test(result.filename)?'application/yaml;charset=utf-8':'text/x-gettext-translation;charset=utf-8'}));
+  const url=URL.createObjectURL(new Blob([result.content],{type:result.filename.endsWith('.md')?'text/markdown;charset=utf-8':result.filename.endsWith('.json')?'application/json;charset=utf-8':/\.ya?ml$/.test(result.filename)?'application/yaml;charset=utf-8':'text/x-gettext-translation;charset=utf-8'}));
   const link=document.createElement('a');link.href=url;link.download=result.filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
   $('save').textContent=t("✓ File and summary exported");
 }
@@ -595,7 +678,7 @@ document.addEventListener('keydown',event=>{
   // remain active there; suspend them while typing or selecting values.
   if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)||event.target.isContentEditable)return;
   const key=event.key.toLowerCase();
-  const actions={arrowleft:()=>navigate(-1),arrowright:()=>navigate(1),a:()=>decide('accepted'),r:()=>decide('rejected'),u:useReference,e:startEditing};
+  const actions={arrowleft:()=>navigate(-1),arrowright:()=>navigate(1),a:()=>decide('accepted'),r:()=>decide('rejected'),u:useReference,e:startEditing,n:notProblem};
   if(actions[key]){event.preventDefault();act(actions[key]);}
 });
 window.addEventListener('beforeunload',event=>{if(dirty||saving||exportDrafts.size){event.preventDefault();event.returnValue='';}});
@@ -623,9 +706,11 @@ function showAIOptions() {
   $('ai-provider').disabled=manual || demo || syncing || catalogBusy();
   $('model').disabled=manual || demo || syncing || catalogBusy() || !canTranslate();
   const needed=state?.workspace?.active_id && !state.workspace.ready && state.workspace.candidate_count;
-  $('generate').hidden=!needed || manual;
+  const fixing=!!state?.workspace?.mode && state.workspace.mode!=='default';
+  // The demo has sample proposals only for its translation session, so a demo fix session offers the automatic fixes alone.
+  $('generate').hidden=!needed || manual || (demo && fixing);
   $('generate').disabled=syncing || catalogBusy() || (!demo && !canTranslate());
-  $('generate').textContent=state?.workspace?.ai_completed?t("Continue translation"):t("Translate this review");
+  $('generate').textContent=state?.workspace?.ai_completed?t("Continue translation"):fixing?t("Fix the rest with AI"):t("Translate this review");
   if(!demo && !canTranslate() && !$('model').value)$('model').replaceChildren(new Option(connectLabel(),''));
   if(demo && !$('model').value){$('model').replaceChildren(new Option(t("Sample proposals"),''));}
 }
@@ -641,6 +726,9 @@ function catalogStatus(){
   $('language').disabled=syncing || busy;
   $('sync').disabled=syncing || busy || !languageCache.has($('component').value) || !$('language').value;
   $('sync').textContent=busy?t("Checking Weblate…"):t("Sync & Translate ↓");
+  const failing=projectStatus?.language===$('language').value?projectStatus.failing_checks?.[$('component').value]:null;
+  $('sync-checks').disabled=$('sync').disabled;
+  $('sync-checks').textContent=Number.isInteger(failing)?t("Fix Weblate checks ({0})",failing):t("Fix Weblate checks");
   showAIOptions();
 }
 function catalogTask(key,label,load) {

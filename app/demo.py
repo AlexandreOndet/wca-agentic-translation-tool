@@ -3,7 +3,16 @@ from pathlib import Path
 import json
 import time
 
+from core import key
 from locales import convert_units
+import polib
+
+
+# Fictional translated strings, each with the Weblate checks it is said to fail, for the demo of a fix session.
+CHECKED = [
+    {'context': 'demo->saved', 'source': ['Your results were saved.'], 'target': ['Tus resultados  fueron guardados.'], 'checks': ['double_space']},
+    {'context': 'demo->clock', 'source': ['Clock'], 'target': ['Clock'], 'checks': ['same']},
+]
 
 
 class DemoClient:
@@ -26,7 +35,7 @@ class DemoClient:
             {'context': 'demo->welcome', 'source': ['Welcome, %{name}'], 'target': ['Bienvenido, %{name}'], 'fuzzy': True},
             {'context': 'demo->cubes', 'source': ['%{count} cube', '%{count} cubes'], 'target': ['', '', '']},
             {'context': 'demo->untouched', 'source': ['Already translated'], 'target': ['Ya traducido']},
-        ]
+        ] + CHECKED
         native = '''# DEMO: fictional data. Do not upload to Weblate.
 es-419:
   demo:
@@ -37,6 +46,8 @@ es-419:
       many: ""
       other: ""
     untouched: Ya traducido
+    saved: Tus resultados  fueron guardados.
+    clock: Clock
 '''
         english, target, mapping = convert_units(units, native)
         payload = {'english': english, 'target': target, 'glossary': None, 'metadata': {'en': {'revision': 'demo'}, 'es_419': {'revision': 'demo'}}, 'warnings': [], 'demo': True, 'demo_proposals': translations}
@@ -49,3 +60,6 @@ es-419:
             english, target, mapping = convert_payload(singular, native_json, getattr(self, 'language', 'es_419'))
             payload.update(english=english, target=target, native_json=native_json, json_mapping=mapping)
         return payload
+
+    def failing_checks(self):
+        return {key(polib.POEntry(msgctxt=unit['context'], msgid=unit['source'][0])): {'checks': unit['checks'], 'web_url': None, 'target': unit['target']} for unit in CHECKED}

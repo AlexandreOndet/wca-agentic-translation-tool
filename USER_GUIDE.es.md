@@ -66,3 +66,17 @@ El recordatorio de finalización aparece al terminar o reabrir explícitamente u
 14. Confirmá la carga. Leé el resultado y comprobá que tus textos aparezcan correctamente. Si no aparece la opción para subir archivos, pedile permisos a quien administra el proyecto.
 
 **Nunca subas archivos cuyo nombre empiece con `DEMO_` o `SIMULATION_`: son archivos de prueba.**
+
+## Corregir controles de Weblate
+
+Weblate ejecuta controles de calidad sobre cada traducción: espacios, puntuación final, etiquetas, plurales, texto idéntico al inglés y otros. Un idioma puede estar traducido por completo y aun así mostrar cadenas con controles fallidos. Este flujo revisa solo esas cadenas, en cualquier idioma.
+
+1. Elegí el **Componente** y el **Idioma de destino**, y hacé clic en **Corregir controles de Weblate**. Cuando Weblate lo informa, el botón muestra cuántas cadenas no pasan un control. La aplicación lee los controles fallidos de Weblate sin cambiar nada ahí; puede tardar un minuto.
+2. Elegí cómo obtener las propuestas. **Revisar con correcciones automáticas (N)** no necesita IA: la mayoría de las cadenas que solo fallan controles de espacios, saltos de línea o puntuación final reciben una corrección lista, y las demás cadenas conservan su traducción para que las edites. **Corregir el resto con IA** además le pide a la conexión de IA elegida un cambio pequeño en las cadenas sin corrección automática. Argos no puede hacerlo, porque solo traduce desde el inglés.
+3. Cada entrada nombra sus controles fallidos y enlaza a la cadena en Weblate. Revisala como cualquier propuesta: **Aceptar**, **Editar** o **Rechazar**.
+4. Para ir más rápido, elegí un control en **Mostrar**. **Aceptar todas las correcciones automáticas (N)** acepta entonces, con una sola confirmación, la corrección automática pendiente de cada cadena que solo falla ese control y no tiene otro motivo de revisión, como un texto en inglés que cambió o una marca de «necesita revisión». Después podés cambiar cada una.
+5. Cuando un control es una falsa alarma, hacé clic en **No es un problema** junto a ese control. Presioná **N** si hay un solo control o si el filtro actual identifica uno. Los demás controles de la entrada siguen abiertos. Aceptar una traducción sin cambios también marca un único control como falsa alarma. Si la entrada se revisa solo por los controles y todos están marcados, se conserva la traducción original.
+6. Hacé clic en **Descargar traducción** y subí el archivo descargado como se describe en **En Weblate**.
+7. La aplicación solo lee de Weblate, así que no puede descartar un control ahí. **Para descartar en Weblate** lista las cadenas que marcaste como «no es un problema» en todos los componentes del idioma, agrupadas por control y cada una con un enlace directo: abrilo y descartá el control en Weblate. **Descargar esta lista** guarda la lista en un archivo. Más tarde, hacé clic otra vez en **Corregir controles de Weblate** para ver qué queda.
+
+Una corrección automática se ofrece solo cuando la aplicación está segura del texto correcto para tu idioma. En francés, un espacio faltante antes de `;`, `!` o `?` se convierte en un espacio fino de no separación, y un espacio faltante antes de `:` en un espacio de no separación. Nada se aprueba sin tu clic.

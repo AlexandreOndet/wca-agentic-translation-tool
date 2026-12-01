@@ -11,7 +11,7 @@
 </header>
 <div id="demo-banner" class="demo-banner" hidden>DEMO · fictional data · no Weblate connection · do not upload these files</div>
 <section id="workspace-panel" class="sync-panel" hidden>
-  <div class="sync-heading"><div><span class="eyebrow">SYNC → REVIEW → DOWNLOAD</span><h2 id="workspace-status">Prepare your next translation.</h2><p id="workspace-detail"></p></div><button id="sync" class="primary">Sync &amp; Translate ↓</button></div>
+  <div class="sync-heading"><div><span class="eyebrow">SYNC → REVIEW → DOWNLOAD</span><h2 id="workspace-status">Prepare your next translation.</h2><p id="workspace-detail"></p></div><div class="actions"><button id="sync-checks">Fix Weblate checks</button><button id="sync" class="primary">Sync &amp; Translate ↓</button></div></div>
   <div class="project-controls">
     <label>Component<select id="component"><option value="locales">Locales · website</option><option value="payload">Payload CMS · website content</option><option value="regulations">Regulations · rules</option></select></label>
     <label>Target language<select id="language"><option value="es_419">Latin American Spanish · es_419</option></select></label>
@@ -19,12 +19,14 @@
     <label class="model-control">Model<select id="model"><option value="">Connect ChatGPT</option></select></label>
     <button id="generate" class="primary" hidden>Continue translation</button>
     <button id="reference-proposals" hidden>Use reference as proposals</button>
+    <button id="fix-proposals" hidden></button>
   </div>
   <p id="catalog-status" class="muted" role="status" aria-live="polite"></p>
   <p id="session-glossary" class="muted"></p>
   <p id="generation-status" class="muted"></p>
   <section id="sync-indicator" class="sync-indicator" aria-label="Synchronization stages" hidden><div class="sync-progress-heading"><strong id="sync-current" role="status" aria-live="polite"></strong><span id="sync-elapsed"></span></div><progress id="sync-progress" max="7" value="0"></progress><ol id="sync-stages"></ol></section>
   <p id="workspace-warnings" class="workspace-warnings"></p>
+  <details id="dismiss-list" class="more-options" hidden><summary id="dismiss-summary"></summary><p class="muted">You marked these checks as not a problem. Weblate still reports them: open each string and dismiss the check there.</p><div id="dismiss-items"></div><button id="dismiss-download">Download this list</button></details>
   <details id="more-options" class="more-options"><summary>More options</summary>
     <div class="session-controls"><label for="sessions">Resume a previous review</label><select id="sessions"></select><button id="open-session">Open</button></div>
     <label class="manual-option">Reference language<select id="reference"><option value="">None · translate from English</option></select></label>
@@ -43,6 +45,7 @@
   <div class="aside-heading"><h2>Changes <span id="total"></span></h2><button id="reload" title="Reload progress">↻</button></div>
   <label for="search">Search text or context</label><input id="search" type="search" placeholder="E.g.: delegate, 3a, competition…">
   <label for="filter">Show</label><select id="filter"><option value="all">All</option><option value="pending">Pending entries</option><option value="accepted">Accepted entries</option><option value="edited">Edited entries</option><option value="rejected">Rejected entries</option><option value="conflict">With conflicts</option></select>
+  <button id="accept-fixes" hidden></button>
   <nav id="entries" aria-label="Change list"></nav>
   <details class="recent"><summary>Compare with a recent download</summary><p>Load a Weblate download to detect changes by other translators. The file is processed and saved locally.</p><input id="recent-file" type="file" accept=".po,.yml,.yaml,.json,text/plain,application/json"><p id="recent-status"></p><button id="remove-recent" hidden>Remove recent comparison</button></details>
 </aside>
@@ -51,12 +54,13 @@
   <article id="review" hidden>
     <div class="entry-heading"><div><span id="position" class="eyebrow"></span><h2 id="context"></h2></div><span id="status" class="badge"></span></div>
     <section id="entry-issues" hidden></section>
+    <section id="entry-problems" hidden></section>
     <section class="source-panel"><h3>English source</h3><div id="source"></div></section>
     <section id="reference-panel" class="source-panel" hidden><h3 id="reference-title"></h3><div id="reference-text"></div></section>
     <div id="forms"></div>
     <section id="conflict-panel" class="conflict" hidden><h3>Changed in Weblate</h3><p>This translation differs from the comparison’s original. Choose which version to keep; unresolved conflicts block export.</p><div id="current"></div><div class="actions"><button id="keep-current">Keep recent version</button><button id="use-chosen">Use my review decision</button></div><p id="resolution"></p></section>
     <details class="metadata"><summary>Context, comments and references</summary><pre id="metadata"></pre></details>
-    <div class="decision-bar"><div class="actions"><button id="accept" class="primary">Accept <kbd>A</kbd></button><button id="reject">Reject <kbd>R</kbd></button><button id="edit">Edit <kbd>E</kbd></button><button id="use-reference" hidden></button><button id="pending" class="quiet">Leave pending</button></div><p id="decision-note"></p></div>
+    <div class="decision-bar"><div class="actions"><button id="accept" class="primary">Accept <kbd>A</kbd></button><button id="reject">Reject <kbd>R</kbd></button><button id="edit">Edit <kbd>E</kbd></button><button id="use-reference" hidden></button><button id="not-problem" hidden></button><button id="pending" class="quiet">Leave pending</button></div><p id="decision-note"></p></div>
     <div class="navigation"><button id="prev">← Previous</button><span>← / → navigate · A accept · R reject · E edit · Ctrl+Enter save edit</span><button id="next">Next →</button></div>
   </article>
 </main>

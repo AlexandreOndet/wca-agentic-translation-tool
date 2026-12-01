@@ -161,7 +161,7 @@ def make_handler(controller, connections=None, auth=None, translators=None):
                             if not isinstance(controller, Workspace):
                                 raise ReviewError('A workspace session is required.')
                             if demo:
-                                result = [{'code': 'es_419', 'name': 'Latin American Spanish (demo)', 'total': 4, 'translated': 1}]
+                                result = [{'code': 'es_419', 'name': 'Latin American Spanish (demo)', 'total': 6, 'translated': 3}]
                             else:
                                 client = controller.client
                                 if isinstance(client, Client):
@@ -207,7 +207,7 @@ def make_handler(controller, connections=None, auth=None, translators=None):
             finally:
                 operation_lock.release()
 
-        def stream_sync(self, component, language='es_419', provider='manual', model='', translate_only=False, reference=None):
+        def stream_sync(self, component, language='es_419', provider='manual', model='', translate_only=False, reference=None, mode='default'):
             nonlocal cached_state
             cached_state = snapshot()
             self.send_response(200)
@@ -231,8 +231,9 @@ def make_handler(controller, connections=None, auth=None, translators=None):
             try:
                 emit({'stage': 0, 'total': 7, 'message': 'Starting synchronization'})
                 if not translate_only:
-                    controller.sync(component, progress=emit, language=language, reference=reference)
-                if (translate_only or provider != 'manual') and controller.work and controller.work['entries']:
+                    controller.sync(component, progress=emit, language=language, reference=reference, mode=mode)
+                # A fix session never calls the AI from the sync itself: the reviewer first sees what was found.
+                if (translate_only or (provider != 'manual' and mode == 'default')) and controller.work and controller.work['entries']:
                     generate_proposals(controller, translators, provider, model, progress=emit)
                 cached_state = snapshot()
                 emit({'result': cached_state})
@@ -283,12 +284,12 @@ def make_handler(controller, connections=None, auth=None, translators=None):
                         auth.disconnect()
                         self.json_response({'chatgpt': auth.status()})
                     return
-                if path in ('/api/sync', '/api/open', '/api/load-proposals', '/api/reference-proposals', '/api/generate'):
+                if path in ('/api/sync', '/api/open', '/api/load-proposals', '/api/reference-proposals', '/api/generate', '/api/fix-proposals', '/api/accept-fixes', '/api/not-problem'):
                     if not isinstance(controller, Workspace):
                         raise ReviewError('This operation requires a workspace session.')
                     controller.assert_session(data)
                     if path == '/api/sync':
-                        self.stream_sync(data.get('component', 'locales'), data.get('language', 'es_419'), data.get('provider', 'manual'), data.get('model', ''), reference=data.get('reference'))
+                        self.stream_sync(data.get('component', 'locales'), data.get('language', 'es_419'), data.get('provider', 'manual'), data.get('model', ''), reference=data.get('reference'), mode=data.get('mode', 'default'))
                         return
                     elif path == '/api/generate':
                         self.stream_sync(controller.manifest.get('component', 'locales') if controller.manifest else 'locales', provider=data.get('provider', 'manual'), model=data.get('model', ''), translate_only=True)
@@ -297,13 +298,19 @@ def make_handler(controller, connections=None, auth=None, translators=None):
                         controller.open(data['target_id'])
                     elif path == '/api/reference-proposals':
                         controller.reference_proposals()
+                    elif path == '/api/fix-proposals':
+                        controller.fix_proposals()
+                    elif path == '/api/accept-fixes':
+                        controller.accept_fixes(data.get('code'), data['revision'])
+                    elif path == '/api/not-problem':
+                        controller.not_problem(data.get('key'), data['revision'], data.get('marked', True), data.get('problem_id'))
                     else:
                         controller.load_proposals()
                     self.json_response(snapshot())
                     return
                 review = active_review(data)
                 if path == '/api/decision':
-                    review.decide(data['key'], data['decision'], data['revision'])
+                    (controller if isinstance(controller, Workspace) else review).decide(data['key'], data['decision'], data['revision'])
                     self.json_response(snapshot())
                 elif path == '/api/dismiss-check':
                     review.dismiss_check(data.get('issue_id'), data['revision'], data.get('dismissed', True))

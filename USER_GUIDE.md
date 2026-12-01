@@ -66,3 +66,17 @@ The completion reminder appears when you finish or explicitly reopen a review. I
 14. Confirm the upload. Read the result and check that your changed strings appear correctly. If the upload option is missing, ask your project administrator for permission.
 
 **Never upload a file whose name starts with `DEMO_` or `SIMULATION_`: those are test files.**
+
+## Fix Weblate checks
+
+Weblate runs quality checks on every translation: spacing, final punctuation, tags, plurals, text left identical to the English, and others. A language can be fully translated and still show strings with failing checks. This workflow reviews only those strings, in any language.
+
+1. Choose the **Component** and **Target language**, then click **Fix Weblate checks**. When Weblate reports it, the button shows how many strings fail a check. The application reads the failing checks from Weblate without changing anything there; this can take a minute.
+2. Choose how to get proposals. **Review with automatic fixes (N)** needs no AI: most strings that fail only spacing, line-break or final-punctuation checks get a ready fix, and every other string keeps its translation for you to edit. **Fix the rest with AI** also asks the selected AI connection for a small change to the strings without an automatic fix. Argos cannot do this, because it only translates from English.
+3. Each entry names its failing checks and links to the string in Weblate. Review it like any proposal: **Accept**, **Edit** or **Reject**.
+4. To go faster, pick one check under **Show**. **Accept all automatic fixes (N)** then accepts, after one confirmation, the pending automatic fix of every string that fails only that check and has no other reason to be reviewed, such as a changed English text or a "needs review" flag. Each of them can still be changed afterwards.
+5. When a check is a false alarm, click **Not a problem** for that check. Press **N** when there is only one check or when the current filter identifies one. Other checks on the entry stay open. Accepting an unchanged translation also marks a single check as a false alarm. When the entry is under review only for checks and all are marked, the original translation is kept.
+6. Click **Download translation**, then upload the downloaded file as described under **In Weblate**.
+7. The application only reads from Weblate, so it cannot dismiss a check there. **To dismiss in Weblate** lists the strings you marked as not a problem in every component of the language, grouped by check, each with a direct link: open it and dismiss the check in Weblate. **Download this list** saves the list as a file. Click **Fix Weblate checks** again later to see what is left.
+
+An automatic fix is offered only when the application is sure of the right text for your language. In French, a missing space before `;`, `!` or `?` becomes a narrow no-break space, and a missing space before `:` becomes a no-break space. Nothing is approved without your click.

@@ -313,10 +313,12 @@ class Review:
         if decision.get('resolution') not in (None, 'current', 'chosen'):
             raise ReviewError('Invalid conflict resolution.')
 
-    def decide(self, entry_key, decision, revision):
+    def decide(self, entry_key, decision, revision, *, check_exemption=False):
         self.check_revision(revision)
         self.check_decision(entry_key, decision)
         cleaned = {'status': decision['status']}
+        if check_exemption:
+            cleaned['check_exemption'] = True
         if 'draft' in decision:
             cleaned['draft'] = decision['draft']
         if cleaned['status'] == 'edited':
@@ -324,8 +326,23 @@ class Review:
         if decision.get('resolution'):
             cleaned['resolution'] = decision['resolution']
             cleaned['recent_hash'] = digest(self.recent.text) if self.recent else None
+        # Saving an accepted decision again, for example to record a conflict resolution, keeps the 'bulk' record that accept_many() wrote for the entry.
+        previous = self.document['decisions'].get(entry_key, {})
+        if cleaned['status'] == 'accepted' and previous.get('status') == 'accepted' and 'bulk' in previous:
+            cleaned.update(bulk=previous['bulk'], bulk_at=previous.get('bulk_at'))
         doc = copy.deepcopy(self.document)
         doc['decisions'][entry_key] = cleaned
+        self.commit(doc)
+
+    def accept_many(self, keys, revision, bulk):
+        """Accept several pending proposals as one reviewer action. Each decision keeps `bulk`, what the reviewer accepted together, and when."""
+        self.check_revision(revision)
+        doc = copy.deepcopy(self.document)
+        now = datetime.now(timezone.utc).isoformat()
+        for entry_key in keys:
+            if entry_key not in self.changed or doc['decisions'].get(entry_key, {'status': 'pending'}) != {'status': 'pending'}:
+                raise ReviewError('Only pending entries can be accepted together.')
+            doc['decisions'][entry_key] = {'status': 'accepted', 'bulk': bulk, 'bulk_at': now}
         self.commit(doc)
 
     def check_recent(self, catalog):
