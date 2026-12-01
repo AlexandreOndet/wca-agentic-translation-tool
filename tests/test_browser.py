@@ -1,4 +1,5 @@
 """Optional local Chrome test; does not install or download browsers."""
+from contextlib import contextmanager
 import os
 import json
 from http.server import BaseHTTPRequestHandler
@@ -14,7 +15,7 @@ from http.server import ThreadingHTTPServer
 from test_review import fixture
 from test_workspace import downloads
 from test_locales import locale_download
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from workspace import Workspace
 from demo import DemoClient
 from core import Review, ReviewError
@@ -23,6 +24,109 @@ from connections import Connections
 from locales import convert_units
 # unittest runs a module's setUpModule, so this import keeps LIBRETRANSLATE_URL and LIBRETRANSLATE_API_KEY from the developer's shell out of these tests too.
 from test_libretranslate import setUpModule
+
+
+CHROME_STARTUP_TIMEOUT = 20
+
+
+def wait_for_devtools(proc, port_file):
+    deadline = time.monotonic() + CHROME_STARTUP_TIMEOUT
+    while proc.poll() is None and time.monotonic() < deadline:
+        try:
+            # Wait for a complete port line. Chrome can create the file before writing it.
+            port, newline, _ = port_file.read_text(encoding='utf-8').partition('\n')
+        except FileNotFoundError:
+            port, newline = '', ''
+        if newline and port.isascii() and port.isdecimal() and 0 < int(port) <= 65535:
+            return int(port)
+        time.sleep(0.1)
+    return None
+
+
+@contextmanager
+def chrome_devtools(chrome, root):
+    failures = []
+    for attempt in (1, 2):
+        # A failed launch can leave a profile lock or a stale port file.
+        profile = root / f'chrome-{attempt}'
+        preferences = profile / 'Default' / 'Preferences'
+        preferences.parent.mkdir(parents=True)
+        preferences.write_text(json.dumps({'download': {'default_directory': str(root / 'downloads')}}), encoding='utf-8')
+        args = [
+            chrome, '--headless=new', '--no-sandbox', '--disable-gpu',
+            '--disable-dev-shm-usage', '--no-first-run', '--disable-background-networking',
+            '--disable-component-update', '--remote-debugging-port=0',
+            f'--user-data-dir={profile}', 'about:blank',
+        ]
+        log_path = root / f'chrome-{attempt}.log'
+        with log_path.open('wb') as log:
+            proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=log)
+        try:
+            port = wait_for_devtools(proc, profile / 'DevToolsActivePort')
+            if port is not None:
+                yield port
+                return
+            code = proc.poll()
+            reason = f'did not publish a DevTools port within {CHROME_STARTUP_TIMEOUT}s' if code is None else f'exited with status {code}'
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        with log_path.open('rb') as log:
+            log.seek(max(0, log_path.stat().st_size - 4096))
+            diagnostics = log.read().decode('utf-8', errors='replace').strip()
+        failures.append(f'Attempt {attempt} {reason}.\n{diagnostics or "(Chrome stderr was empty.)"}')
+    raise AssertionError('Chrome did not open DevTools.\n' + '\n'.join(failures))
+
+
+class ChromeStartupTests(unittest.TestCase):
+    def test_retries_startup_with_a_fresh_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            processes = [Mock(), Mock()]
+            for proc in processes:
+                proc.poll.return_value = None
+            with patch.object(subprocess, 'Popen', side_effect=processes) as launch, \
+                    patch(__name__ + '.wait_for_devtools', side_effect=[None, 9222]):
+                with chrome_devtools('chrome', root) as port:
+                    self.assertEqual(port, 9222)
+            self.assertEqual(launch.call_count, 2)
+            for attempt, call in enumerate(launch.call_args_list, 1):
+                profile = root / f'chrome-{attempt}'
+                self.assertIn(f'--user-data-dir={profile}', call.args[0])
+                preferences = json.loads((profile / 'Default' / 'Preferences').read_text(encoding='utf-8'))
+                self.assertEqual(preferences['download']['default_directory'], str(root / 'downloads'))
+            for proc in processes:
+                proc.terminate.assert_called_once()
+
+    def test_reports_each_startup_failure_and_its_chrome_log(self):
+        def launch(_args, *, stdout, stderr):
+            stderr.write(b'test Chrome diagnostic\n')
+            proc = Mock()
+            proc.poll.return_value = 17
+            return proc
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(subprocess, 'Popen', side_effect=launch):
+            with self.assertRaisesRegex(AssertionError, r'(?s)Attempt 1 exited with status 17\.\n'
+                                        r'test Chrome diagnostic.*Attempt 2 exited with status 17\.\n'
+                                        r'test Chrome diagnostic'):
+                with chrome_devtools('chrome', Path(tmp)):
+                    self.fail('The test must not run without a DevTools port')
+
+    def test_workflow_failure_is_not_retried(self):
+        proc = Mock()
+        proc.poll.return_value = None
+        with tempfile.TemporaryDirectory() as tmp, patch.object(subprocess, 'Popen', return_value=proc) as launch, \
+                patch(__name__ + '.wait_for_devtools', return_value=9222):
+            with self.assertRaisesRegex(AssertionError, 'workflow failed'):
+                with chrome_devtools('chrome', Path(tmp)):
+                    self.fail('workflow failed')
+        launch.assert_called_once()
+        proc.terminate.assert_called_once()
 
 
 @unittest.skipUnless(os.environ.get('RUN_BROWSER_TESTS') == '1', 'Optional: RUN_BROWSER_TESTS=1, Chrome and Node >=22')
@@ -189,40 +293,25 @@ class BrowserTests(unittest.TestCase):
                 provider=ThreadingHTTPServer(('127.0.0.1',0),ProviderHandler)
                 provider_thread=threading.Thread(target=provider.serve_forever,daemon=True);provider_thread.start()
                 auth.start.return_value=f'http://localhost:{provider.server_port}/authorize'
-            profile=root/'chrome'
-            # The tests click the download buttons. This preference makes Chrome save those files inside the temporary folder of the test; without it, every run leaves them in the Downloads folder of the person who runs the tests. Chrome reads the preference from the file Default/Preferences of its profile folder.
-            (profile/'Default').mkdir(parents=True)
-            (profile/'Default'/'Preferences').write_text(json.dumps({'download':{'default_directory':str(root/'downloads')}}))
-            proc=subprocess.Popen([chrome,'--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--disable-background-networking','--disable-component-update','--remote-debugging-port=0',f'--user-data-dir={profile}','about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             try:
-                port_file=profile/'DevToolsActivePort'
-                for _ in range(150):
-                    # Wait until the port file has content: read right after it appears, the file can still be empty.
-                    if port_file.exists() and port_file.read_text().strip():break
-                    if proc.poll() is not None: self.fail('Chrome closed during startup')
-                    time.sleep(.1)
-                self.assertTrue(port_file.exists(),'Chrome did not open DevTools')
-                debug_port=int(port_file.read_text().splitlines()[0])
-                result=subprocess.run([node,str(Path(__file__).with_name(f'{workspace_mode}_smoke.mjs' if workspace_mode in {'glossary','recovery','reference','i18n','oauth','automatic','demo','next_step','argos','checks'} else 'workspace_smoke.mjs' if workspace_mode else 'browser_smoke.mjs')),f'http://127.0.0.1:{server.server_port}',f'http://127.0.0.1:{debug_port}', provider.url if workspace_mode=='argos' else workspace_mode if workspace_mode in ('locales', 'payload') else 'regulations'],text=True,capture_output=True,timeout=50)
-                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-                print(result.stdout.strip())
-                if workspace_mode=='demo':
-                    # Wait for Chrome to give the export its final name.
-                    export = root / 'downloads' / 'DEMO_es-419_locales_reviewed.yaml'
-                    for _ in range(30):
-                        if export.is_file():
-                            break
-                        time.sleep(.1)
-                    self.assertTrue(export.is_file(), 'Chrome did not save the completed demo export in the temporary download folder')
-                if workspace_mode=='oauth':
-                    self.assertEqual([call.args for call in auth.start.call_args_list],[(server.server_port,None),(server.server_port,'browser-account'),(server.server_port,None)])
-                    self.assertEqual(auth.complete.call_count,3)
-                    for call in auth.complete.call_args_list:
-                        self.assertEqual(call.args,({'state':'browser-state','client_id':'browser-client','code':'browser-code'},))
+                with chrome_devtools(chrome, root) as debug_port:
+                    result=subprocess.run([node,str(Path(__file__).with_name(f'{workspace_mode}_smoke.mjs' if workspace_mode in {'glossary','recovery','reference','i18n','oauth','automatic','demo','next_step','argos','checks'} else 'workspace_smoke.mjs' if workspace_mode else 'browser_smoke.mjs')),f'http://127.0.0.1:{server.server_port}',f'http://127.0.0.1:{debug_port}', provider.url if workspace_mode=='argos' else workspace_mode if workspace_mode in ('locales', 'payload') else 'regulations'],text=True,capture_output=True,timeout=50)
+                    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                    print(result.stdout.strip())
+                    if workspace_mode=='demo':
+                        # Wait for Chrome to give the export its final name.
+                        export = root / 'downloads' / 'DEMO_es-419_locales_reviewed.yaml'
+                        for _ in range(30):
+                            if export.is_file():
+                                break
+                            time.sleep(.1)
+                        self.assertTrue(export.is_file(), 'Chrome did not save the completed demo export in the temporary download folder')
+                    if workspace_mode=='oauth':
+                        self.assertEqual([call.args for call in auth.start.call_args_list],[(server.server_port,None),(server.server_port,'browser-account'),(server.server_port,None)])
+                        self.assertEqual(auth.complete.call_count,3)
+                        for call in auth.complete.call_args_list:
+                            self.assertEqual(call.args,({'state':'browser-state','client_id':'browser-client','code':'browser-code'},))
             finally:
-                proc.terminate()
-                try:proc.wait(timeout=8)
-                except subprocess.TimeoutExpired:proc.kill();proc.wait()
                 if provider:
                     provider.shutdown();provider.server_close();provider_thread.join(timeout=3)
                 server.shutdown();server.server_close();thread.join(timeout=3)
