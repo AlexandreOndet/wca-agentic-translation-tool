@@ -207,11 +207,13 @@ class BrowserTests(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 print(result.stdout.strip())
                 if workspace_mode=='demo':
-                    # This check fails when Chrome ignores the download preference set above, because the demo export would then be missing from the temporary folder. The loop gives Chrome up to three seconds to finish writing the file.
+                    # Wait for Chrome to give the export its final name.
+                    export = root / 'downloads' / 'DEMO_es-419_locales_reviewed.yaml'
                     for _ in range(30):
-                        if any((root/'downloads').glob('DEMO_*')):break
+                        if export.is_file():
+                            break
                         time.sleep(.1)
-                    self.assertTrue(any((root/'downloads').glob('DEMO_*')),'Chrome did not save the demo export in the temporary download folder')
+                    self.assertTrue(export.is_file(), 'Chrome did not save the completed demo export in the temporary download folder')
                 if workspace_mode=='oauth':
                     self.assertEqual([call.args for call in auth.start.call_args_list],[(server.server_port,None),(server.server_port,'browser-account'),(server.server_port,None)])
                     self.assertEqual(auth.complete.call_count,3)
