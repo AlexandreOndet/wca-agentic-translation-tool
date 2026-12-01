@@ -187,6 +187,9 @@ class BrowserTests(unittest.TestCase):
                 provider_thread=threading.Thread(target=provider.serve_forever,daemon=True);provider_thread.start()
                 auth.start.return_value=f'http://localhost:{provider.server_port}/authorize'
             profile=root/'chrome'
+            # The tests click the download buttons. This preference makes Chrome save those files inside the temporary folder of the test; without it, every run leaves them in the Downloads folder of the person who runs the tests. Chrome reads the preference from the file Default/Preferences of its profile folder.
+            (profile/'Default').mkdir(parents=True)
+            (profile/'Default'/'Preferences').write_text(json.dumps({'download':{'default_directory':str(root/'downloads')}}))
             proc=subprocess.Popen([chrome,'--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--disable-background-networking','--disable-component-update','--remote-debugging-port=0',f'--user-data-dir={profile}','about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             try:
                 port_file=profile/'DevToolsActivePort'
@@ -200,6 +203,12 @@ class BrowserTests(unittest.TestCase):
                 result=subprocess.run([node,str(Path(__file__).with_name(f'{workspace_mode}_smoke.mjs' if workspace_mode in {'glossary','recovery','reference','i18n','oauth','automatic','demo','next_step','argos'} else 'workspace_smoke.mjs' if workspace_mode else 'browser_smoke.mjs')),f'http://127.0.0.1:{server.server_port}',f'http://127.0.0.1:{debug_port}', provider.url if workspace_mode=='argos' else workspace_mode if workspace_mode in ('locales', 'payload') else 'regulations'],text=True,capture_output=True,timeout=50)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 print(result.stdout.strip())
+                if workspace_mode=='demo':
+                    # This check fails when Chrome ignores the download preference set above, because the demo export would then be missing from the temporary folder. The loop gives Chrome up to three seconds to finish writing the file.
+                    for _ in range(30):
+                        if any((root/'downloads').glob('DEMO_*')):break
+                        time.sleep(.1)
+                    self.assertTrue(any((root/'downloads').glob('DEMO_*')),'Chrome did not save the demo export in the temporary download folder')
                 if workspace_mode=='oauth':
                     self.assertEqual([call.args for call in auth.start.call_args_list],[(server.server_port,None),(server.server_port,'browser-account'),(server.server_port,None)])
                     self.assertEqual(auth.complete.call_count,3)
