@@ -126,6 +126,23 @@
     },
     {
       "source": [
+        "advance"
+      ],
+      "preferred": [
+        "se qualifie",
+        "qualifier",
+        "se qualifient",
+        "qualifié",
+        "qualifiés",
+        "passer",
+        "avancer"
+      ],
+      "forbidden": [
+        "avancent"
+      ]
+    },
+    {
+      "source": [
         "advancement condition",
         "advancement conditions"
       ],
@@ -288,6 +305,22 @@
       ],
       "forbidden": [],
       "note": "Regulations: 3l1."
+    },
+    {
+      "source": [
+        "Clear"
+      ],
+      "preferred": [
+        "Effacer",
+        "Effacez",
+        "clair",
+        "claire",
+        "clairement",
+        "précise"
+      ],
+      "forbidden": [
+        "Retirer"
+      ]
     },
     {
       "source": [
@@ -1071,6 +1104,22 @@
       ],
       "forbidden": [],
       "note": "Regulations: I2."
+    },
+    {
+      "source": [
+        "Quit"
+      ],
+      "preferred": [
+        "Retirer",
+        "retrait",
+        "retiré",
+        "retirée",
+        "retirés",
+        "retirées"
+      ],
+      "forbidden": [
+        "Supprimer"
+      ]
     },
     {
       "source": [
