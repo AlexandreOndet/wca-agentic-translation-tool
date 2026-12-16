@@ -144,7 +144,8 @@
         "approuvé",
         "approuvée",
         "approuvés",
-        "approuvées"
+        "approuvées",
+        "approuver"
       ],
       "forbidden": [],
       "note": "Accorder en genre et en nombre."
@@ -158,6 +159,19 @@
       ],
       "forbidden": [],
       "note": "Locales"
+    },
+    {
+      "source": [
+        "approved timer",
+        "approved timers",
+        "Approved Timer List"
+      ],
+      "preferred": [
+        "chronomètre homologué",
+        "chronomètres homologués"
+      ],
+      "forbidden": [],
+      "note": "Regulations: 7f1a. Le matériel est « homologué », pas « approuvé »."
     },
     {
       "source": [
