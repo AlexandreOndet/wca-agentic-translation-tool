@@ -781,6 +781,19 @@
     },
     {
       "source": [
+        "invalid"
+      ],
+      "preferred": [
+        "invalide",
+        "invalides"
+      ],
+      "forbidden": [
+        "non valide",
+        "non valides"
+      ]
+    },
+    {
+      "source": [
         "judge",
         "judges"
       ],
